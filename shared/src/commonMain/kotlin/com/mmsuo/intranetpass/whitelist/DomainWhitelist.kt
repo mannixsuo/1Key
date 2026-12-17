@@ -1,7 +1,8 @@
 package com.mmsuo.intranetpass.whitelist
 
 /**
- * Exact-host allowlist used later by the browser extension fill gate.
+ * Exact-host allowlist used by the browser extension fill gate.
+ * Entries are stored after [HostMatcher.normalize]; matching never uses subdomain wildcards.
  */
 class DomainWhitelist {
     private val hosts = linkedSetOf<String>()

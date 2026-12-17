@@ -1,8 +1,8 @@
 package com.mmsuo.intranetpass.ipc
 
 /**
- * JSON-shaped messages the extension host will speak.
- * Transport and serialization land with the IPC milestone.
+ * Compatibility aliases for the original skeleton message names.
+ * The live contract is [BridgeRequest] / [BridgeResponse].
  */
 sealed interface NativeMessagingRequest {
     data class Ping(val requestId: String) : NativeMessagingRequest

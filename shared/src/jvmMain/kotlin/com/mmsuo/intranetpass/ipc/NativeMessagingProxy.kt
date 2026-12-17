@@ -1,0 +1,73 @@
+package com.mmsuo.intranetpass.ipc
+
+import com.mmsuo.intranetpass.vault.JvmAppDirectories
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Path
+
+/**
+ * Browser-launched Native Messaging host. Forwards framed JSON to the running
+ * desktop app over the pairing loopback. Secrets never leave the local machine.
+ */
+object NativeMessagingProxy {
+    fun run(
+        input: InputStream,
+        output: OutputStream,
+        dataDir: Path = JvmAppDirectories.defaultDataDir(),
+        errorLog: (String) -> Unit = { message -> System.err.println(message) },
+    ) {
+        while (true) {
+            val payload = try {
+                NativeMessagingFraming.readMessage(input)
+            } catch (failure: Exception) {
+                errorLog("Native Messaging read failed: ${failure.message}")
+                return
+            } ?: return
+
+            val responseJson = try {
+                relay(payload, dataDir)
+            } catch (failure: Exception) {
+                errorLog("Native Messaging relay failed: ${failure.message}")
+                BridgeJson.encodeResponse(unavailable(payload, failure.message ?: "Relay failed"))
+            }
+            NativeMessagingFraming.writeMessage(output, responseJson)
+        }
+    }
+
+    internal fun relay(requestJson: String, dataDir: Path): String {
+        val pairing = BridgePairingStore.read(dataDir)
+            ?: return BridgeJson.encodeResponse(unavailable(requestJson, "Desktop app is not running"))
+        return try {
+            LoopbackBridgeClient.rpc(pairing, requestJson)
+        } catch (failure: Exception) {
+            BridgeJson.encodeResponse(
+                unavailable(requestJson, "Desktop loopback is unreachable: ${failure.message}"),
+            )
+        }
+    }
+
+    private fun unavailable(requestJson: String, message: String): BridgeResponse {
+        val requestId = runCatching { BridgeJson.decodeRequest(requestJson).requestId }.getOrDefault("unknown")
+        val type = runCatching { BridgeJson.decodeRequest(requestJson).type }.getOrNull()
+        if (type == BridgeProtocol.TYPE_PING || type == BridgeProtocol.TYPE_GET_STATUS) {
+            return BridgeResponse(
+                type = if (type == BridgeProtocol.TYPE_PING) BridgeProtocol.TYPE_PONG else BridgeProtocol.TYPE_STATUS,
+                requestId = requestId,
+                ok = true,
+                unlocked = false,
+                appRunning = false,
+                whitelistCount = 0,
+                message = message,
+            )
+        }
+        return BridgeResponse(
+            type = BridgeProtocol.TYPE_ERROR,
+            requestId = requestId,
+            ok = false,
+            unlocked = false,
+            appRunning = false,
+            code = BridgeProtocol.CODE_APP_UNAVAILABLE,
+            message = message,
+        )
+    }
+}

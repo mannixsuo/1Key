@@ -13,3 +13,4 @@ out/
 *.ipvault
 *.ipbak
 intranet-pass-plaintext.json
+bridge.json

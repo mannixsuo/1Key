@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.AppShell
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.ui.theme.AppTheme
@@ -13,6 +14,7 @@ import com.mmsuo.intranetpass.vault.VaultSession
 @Composable
 fun App(
     session: VaultSession? = null,
+    bridgeStatus: BridgeStatus = BridgeStatus.skeleton(),
 ) {
     val vaultSession = session ?: remember { VaultSession(defaultVaultStore()) }
     var unlocked by remember { mutableStateOf(false) }
@@ -22,6 +24,7 @@ fun App(
             session = vaultSession,
             unlocked = unlocked,
             onUnlockedChange = { unlocked = it },
+            bridgeStatus = bridgeStatus,
         )
     }
 }

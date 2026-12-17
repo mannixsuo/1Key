@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Intranet Password Autofill (stub)",
+  "version": "0.1.0",
+  "description": "Protocol stub for the next extension task. Does not fill forms.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuoPNxu0Ffxrb9JS9A6Bbm8dgC1J1pxWtSjPv+YoTwu8js73tJEGPKuy3d0e15cXYv3gEW973fAppL8uy+nNoxthj1+dParLHPa0CKFr28RkyfgDhjJw1BQojoAv8Kr7EHCHFGB1FP0E7lYB828JXtdPgm2ChtFEMUP6hgsyk0siiOjZLnmmamuyUJzJvUPYmSUuAzleEyhpTt4OZ7DdzvWqw/NNW9318P5z6+T/30cgeVfL6gvK0QJIBfYbUAb9cFkNHgqsmhbfLDXm2D99BuDgE5cJbMewrYIQ59zAVI5dURwvyy774OB7ucGp66Fopc16x+h7lOcOUeudFlRfobQIDAQAB",
+  "permissions": ["nativeMessaging"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "Intranet Password Autofill"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "intranetpass@mmsuo",
+      "strict_min_version": "109.0"
+    }
+  }
+}

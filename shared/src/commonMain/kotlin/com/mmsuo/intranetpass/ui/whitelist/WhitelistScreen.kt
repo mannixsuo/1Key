@@ -63,7 +63,9 @@ fun WhitelistScreen(
                             input = ""
                             error = null
                         }
-                        .onFailure { error = "请填写有效的 host，例如 portal.intranet.local" }
+                        .onFailure {
+                            error = "请填写有效的 host，例如 portal.intranet.local。不支持通配符或子域匹配。"
+                        }
                 },
             ) {
                 Text("添加")
