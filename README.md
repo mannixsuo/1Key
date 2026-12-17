@@ -2,7 +2,7 @@
 
 面向内网站点的本地密码管理器。桌面端保管保险库和白名单；浏览器扩展在用户点击图标后，仅在白名单 host 上填充用户名和密码。
 
-本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、白名单、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击图标后填充用户名和密码。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。加载步骤见 [`docs/browser-extensions.md`](docs/browser-extensions.md)。
+本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、白名单、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击图标后填充用户名和密码。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。安装、注册宿主和加载扩展见 [`docs/install.md`](docs/install.md)。
 
 ## 环境
 
@@ -44,13 +44,13 @@ Windows 请改用：
 gradlew.bat :desktopApp:run
 ```
 
-为当前系统打可分发包（需要 JDK 17+ 的 `jpackage`）：
+为当前系统打安装包（需要 JDK 17+ 的 `jpackage`；Linux 打 `.deb` 还需要 `fakeroot`）：
 
 ```bash
-./gradlew :desktopApp:packageDistributionForCurrentOS
+./gradlew :desktopApp:packageInstallBundle
 ```
 
-产物目录：`desktopApp/build/compose/binaries/`。
+Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `desktopApp/build/compose/binaries/`：Linux 为 `.deb` 与 zip，Windows 为 `.msi` 与 zip。macOS 的 DMG 需在 Mac 上构建。安装包内含打包后的 Native Messaging 宿主、注册脚本和扩展目录。最终用户步骤见 [`docs/install.md`](docs/install.md)。
 
 ## 保险库文件
 
@@ -83,28 +83,27 @@ gradlew.bat :desktopApp:run
 - 浏览器通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 查询解锁状态、白名单，并在白名单 host 上取回用户名和密码。
 - 保险库锁定时，凭据查询返回 `LOCKED`，响应中不含密码。桥接不访问外网。
 
-生成宿主包装脚本并注册到当前用户：
+安装包注册使用打包后的宿主，而不是 Gradle 类路径包装脚本。Linux 宿主是 `bin/intranetpass-nmh`，Windows 是 `intranetpass-nmh.bat`。任选：
+
+- 启动应用后打开 **扩展**，点击注册
+- 运行安装目录中的 `register-native-host.sh` 或 `register-native-host.ps1`
+- 启动时加 `--register-native-host`
+
+开发环境仍可：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
 ./scripts/register-native-host.sh
 ```
 
-Windows：
-
-```bat
-gradlew.bat :desktopApp:prepareNativeHost
-powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
-```
-
 注册路径、请求字段和错误码见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md)。
 
 浏览器扩展目录：
 
-- Chrome / Edge：`extensions/chromium/`
+- Chrome / Edge：`extensions/chromium/`（安装包内同样有这份目录）
 - Firefox：`extensions/firefox/`
 
-在 Edge 中加载：打开 `edge://extensions`，启用开发人员模式，选择 **加载解压缩的扩展**，指向 `extensions/chromium`。完整步骤见 [`docs/browser-extensions.md`](docs/browser-extensions.md)。
+在 Edge 中加载：打开 `edge://extensions`，启用开发人员模式，选择 **加载解压缩的扩展**，指向 `extensions/chromium`。完整安装与填充步骤见 [`docs/install.md`](docs/install.md)。
 
 默认扩展 ID 未改：Chrome / Edge `gnknchkoacddibpoppnalfhlbnlbhaon`，Firefox `intranetpass@mmsuo`。
 
@@ -125,7 +124,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 | `shared/.../ui/whitelist` | 白名单维护 |
 | `shared/.../ui/importexport` | 加密备份与明文 JSON |
 | `desktopApp/.../ipc` | 启动回环桥接，并提供 Native Messaging 宿主入口 |
-| `scripts/` | 当前用户级 Native Messaging 注册 / 卸载脚本 |
+| `scripts/` | 当前用户级 Native Messaging 注册 / 卸载脚本，安装包会复制一份 |
+| `docs/install.md` | 桌面安装、宿主注册、扩展加载与点击填充 |
 | `extensions/chromium/` | Chrome / Edge Manifest V3 填充扩展 |
 | `extensions/firefox/` | Firefox 填充扩展 |
 | `extension-stub/` | 仅 ping 宿主的清单 ID stub |
@@ -137,6 +137,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 - 锁定或关闭窗口后，再次用同一主密码解锁可恢复数据。
 - 导入导出已接通。
 - 桌面应用运行时启动回环桥接；浏览器注册 Native Messaging 宿主后，可由宿主转发 ping、白名单检查和凭据查询。
+- 安装包内的宿主使用自带运行时。应用 **扩展** 页、安装目录脚本和应用启动参数都可以为当前用户注册。
 - 点击 Chrome / Edge / Firefox 扩展图标后，仅在已解锁且 host 在白名单时填充用户名和密码。页面加载不会填充。
 
 ## 验证建议
@@ -152,8 +153,4 @@ INTRANETPASS_DATA_DIR=/tmp/intranet-pass-verify ./gradlew :desktopApp:run
 4. 导出加密备份，清空或换目录后解锁并导入，确认凭据恢复。
 5. 导出明文 JSON，确认文件标明明文且包含密码；再导入应写回加密保险库。
 6. 启动桌面应用后确认数据目录出现 `bridge.json`，底栏显示回环端口。锁定保险库后，凭据查询应失败。
-7. 按 [`docs/browser-extensions.md`](docs/browser-extensions.md) 加载扩展。白名单登录页点击图标后应填入用户名和密码；锁定或非白名单时应提示且不填充。
-
-## 后续
-
-1. 安装包与各浏览器加载说明的打包交付。
+7. 按 [`docs/install.md`](docs/install.md) 安装、注册宿主并加载扩展。白名单登录页点击图标后应填入用户名和密码；锁定或非白名单时应提示且不填充。

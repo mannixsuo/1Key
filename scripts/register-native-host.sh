@@ -1,22 +1,67 @@
 #!/usr/bin/env bash
 # Register the Native Messaging host for the current user on Linux or macOS.
+# Works from a source checkout and from a packaged app image.
 # Usage:
 #   ./scripts/register-native-host.sh
+#   NATIVE_HOST_PATH=/path/to/intranetpass-nmh ./scripts/register-native-host.sh
 #   CHROME_EXTENSION_ID=<id> FIREFOX_EXTENSION_ID=intranetpass@mmsuo ./scripts/register-native-host.sh
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST_NAME="com.mmsuo.intranetpass"
 CHROME_EXTENSION_ID="${CHROME_EXTENSION_ID:-gnknchkoacddibpoppnalfhlbnlbhaon}"
 FIREFOX_EXTENSION_ID="${FIREFOX_EXTENSION_ID:-intranetpass@mmsuo}"
 
-if [[ ! -x "$ROOT/desktopApp/build/native-host/intranetpass-nmh" ]]; then
-  echo "Native host wrapper is missing. Run: ./gradlew :desktopApp:prepareNativeHost" >&2
+resolve_host() {
+  if [[ -n "${NATIVE_HOST_PATH:-}" ]]; then
+    echo "$NATIVE_HOST_PATH"
+    return
+  fi
+  if [[ -n "${INTRANETPASS_NATIVE_HOST:-}" ]]; then
+    echo "$INTRANETPASS_NATIVE_HOST"
+    return
+  fi
+
+  local candidates=(
+    "$SCRIPT_DIR/bin/intranetpass-nmh"
+    "$SCRIPT_DIR/intranetpass-nmh"
+    "$SCRIPT_DIR/IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh"
+    "$SCRIPT_DIR/../bin/intranetpass-nmh"
+    "$SCRIPT_DIR/../../bin/intranetpass-nmh"
+    "$SCRIPT_DIR/../desktopApp/build/native-host/intranetpass-nmh"
+    "/opt/intranetpasswordautofill/bin/intranetpass-nmh"
+    "/Applications/IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh"
+  )
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if [[ -e "$candidate" ]]; then
+      echo "$candidate"
+      return
+    fi
+  done
+  return 1
+}
+
+HOST_PATH="$(resolve_host || true)"
+if [[ -z "${HOST_PATH}" || ! -e "$HOST_PATH" ]]; then
+  echo "Native host launcher is missing." >&2
+  echo "Packaged install: run this script from the app directory, or set NATIVE_HOST_PATH." >&2
+  echo "Development: ./gradlew :desktopApp:prepareNativeHost" >&2
   exit 1
 fi
+HOST_PATH="$(cd "$(dirname "$HOST_PATH")" && pwd)/$(basename "$HOST_PATH")"
+if [[ -w "$HOST_PATH" ]]; then
+  chmod +x "$HOST_PATH" || true
+fi
 
-HOST_PATH="$ROOT/desktopApp/build/native-host/intranetpass-nmh"
-MANIFEST_DIR="$ROOT/desktopApp/build/native-host"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+MANIFEST_DIR="$DATA_HOME/intranet-password-autofill/native-messaging"
+uname_s="$(uname -s)"
+if [[ "$uname_s" == "Darwin" ]]; then
+  MANIFEST_DIR="$HOME/Library/Application Support/IntranetPasswordAutofill/native-messaging"
+fi
+mkdir -p "$MANIFEST_DIR"
+
 CHROME_MANIFEST="$MANIFEST_DIR/${HOST_NAME}.chrome.json"
 FIREFOX_MANIFEST="$MANIFEST_DIR/${HOST_NAME}.firefox.json"
 
@@ -58,7 +103,6 @@ install_firefox_manifest() {
   echo "Firefox manifest: $dir/${HOST_NAME}.json"
 }
 
-uname_s="$(uname -s)"
 if [[ "$uname_s" == "Darwin" ]]; then
   install_chrome_manifest "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
   install_chrome_manifest "$HOME/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts"
@@ -76,4 +120,5 @@ fi
 
 echo
 echo "Registered $HOST_NAME for Chrome extension $CHROME_EXTENSION_ID and Firefox $FIREFOX_EXTENSION_ID"
+echo "Host launcher: $HOST_PATH"
 echo "Start the desktop app so the host can reach the loopback pairing file."
