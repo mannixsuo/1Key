@@ -1,0 +1,132 @@
+package com.mmsuo.intranetpass.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mmsuo.intranetpass.ipc.BridgeStatus
+import com.mmsuo.intranetpass.ui.credentials.CredentialsScreen
+import com.mmsuo.intranetpass.ui.importexport.ImportExportScreen
+import com.mmsuo.intranetpass.ui.unlock.UnlockScreen
+import com.mmsuo.intranetpass.ui.whitelist.WhitelistScreen
+import com.mmsuo.intranetpass.vault.VaultSession
+
+@Composable
+fun AppShell(
+    session: VaultSession,
+    unlocked: Boolean,
+    onUnlockedChange: (Boolean) -> Unit,
+) {
+    if (!unlocked) {
+        UnlockScreen(
+            onUnlock = { password ->
+                session.unlock(password).onSuccess { onUnlockedChange(true) }
+            },
+        )
+        return
+    }
+
+    var screen by remember { mutableStateOf(AppScreen.Credentials) }
+    var revision by remember { mutableIntStateOf(0) }
+    val bridge = remember { BridgeStatus.skeleton() }
+
+    fun bump() {
+        revision += 1
+    }
+
+    Scaffold(
+        bottomBar = {
+            Surface(tonalElevation = 2.dp) {
+                Text(
+                    text = "桥接：${bridge.detail}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        },
+    ) { padding ->
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            NavigationRail(
+                modifier = Modifier.fillMaxHeight(),
+                header = {
+                    TextButton(
+                        onClick = {
+                            session.lock()
+                            onUnlockedChange(false)
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text("锁定")
+                    }
+                },
+            ) {
+                AppScreen.entries.forEach { item ->
+                    NavigationRailItem(
+                        selected = screen == item,
+                        onClick = { screen = item },
+                        icon = {
+                            Text(
+                                text = when (item) {
+                                    AppScreen.Credentials -> "凭据"
+                                    AppScreen.Whitelist -> "名单"
+                                    AppScreen.ImportExport -> "备份"
+                                },
+                            )
+                        },
+                        label = { Text(item.label) },
+                        alwaysShowLabel = true,
+                    )
+                }
+            }
+
+            Surface(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                when (screen) {
+                    AppScreen.Credentials -> CredentialsScreen(
+                        credentials = session.listCredentials(),
+                        revision = revision,
+                        onSave = {
+                            session.upsertCredential(it)
+                            bump()
+                        },
+                        onDelete = {
+                            session.deleteCredential(it)
+                            bump()
+                        },
+                    )
+                    AppScreen.Whitelist -> WhitelistScreen(
+                        hosts = session.whitelistHosts(),
+                        revision = revision,
+                        onAdd = { host ->
+                            session.addWhitelistHost(host).also { bump() }
+                        },
+                        onRemove = {
+                            session.removeWhitelistHost(it)
+                            bump()
+                        },
+                    )
+                    AppScreen.ImportExport -> ImportExportScreen()
+                }
+            }
+        }
+    }
+}
