@@ -10,3 +10,6 @@ captures/
 out/
 .cxx/
 *.log
+*.ipvault
+*.ipbak
+intranet-pass-plaintext.json

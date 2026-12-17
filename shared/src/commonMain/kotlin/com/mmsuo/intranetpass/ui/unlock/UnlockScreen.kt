@@ -27,7 +27,10 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun UnlockScreen(
-    onUnlock: (String) -> Unit,
+    vaultLocation: String,
+    existingEmptyMasterPassword: Boolean?,
+    vaultExists: Boolean,
+    onUnlock: (String) -> Result<Unit>,
 ) {
     val passwordState = rememberTextFieldState()
     var confirmEmpty by remember { mutableStateOf(false) }
@@ -35,13 +38,21 @@ fun UnlockScreen(
 
     fun currentPassword(): String = passwordState.text.toString()
 
+    fun attemptUnlock(password: String) {
+        onUnlock(password)
+            .onSuccess { error = null }
+            .onFailure { failure ->
+                error = failure.message ?: "无法解锁：主密码不正确或保险库已损坏"
+            }
+    }
+
     fun tryUnlock() {
         error = null
         if (currentPassword().isEmpty()) {
             confirmEmpty = true
             return
         }
-        onUnlock(currentPassword())
+        attemptUnlock(currentPassword())
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -68,7 +79,7 @@ fun UnlockScreen(
                     onClick = { tryUnlock() },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("解锁")
+                    Text(if (vaultExists) "解锁" else "创建并解锁")
                 }
                 if (error != null) {
                     Spacer(Modifier.height(12.dp))
@@ -76,7 +87,13 @@ fun UnlockScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "当前为骨架版本：保险库只保存在内存中，关闭窗口后数据会丢失。",
+                    buildString {
+                        append("保险库文件：")
+                        append(vaultLocation)
+                        if (existingEmptyMasterPassword == true) {
+                            append("。此保险库使用空主密码路径。")
+                        }
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 )
@@ -95,7 +112,7 @@ fun UnlockScreen(
                 TextButton(
                     onClick = {
                         confirmEmpty = false
-                        onUnlock("")
+                        attemptUnlock("")
                     },
                 ) {
                     Text("仍要解锁")
