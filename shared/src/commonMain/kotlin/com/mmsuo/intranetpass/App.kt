@@ -5,19 +5,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.mmsuo.intranetpass.crypto.SkeletonVaultCrypto
 import com.mmsuo.intranetpass.ui.AppShell
+import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.ui.theme.AppTheme
 import com.mmsuo.intranetpass.vault.VaultSession
 
 @Composable
-fun App() {
-    val session = remember { VaultSession(SkeletonVaultCrypto()) }
+fun App(
+    session: VaultSession? = null,
+) {
+    val vaultSession = session ?: remember { VaultSession(defaultVaultStore()) }
     var unlocked by remember { mutableStateOf(false) }
 
     AppTheme {
         AppShell(
-            session = session,
+            session = vaultSession,
             unlocked = unlocked,
             onUnlockedChange = { unlocked = it },
         )

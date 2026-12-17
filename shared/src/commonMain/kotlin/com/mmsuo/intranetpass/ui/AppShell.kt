@@ -35,6 +35,9 @@ fun AppShell(
 ) {
     if (!unlocked) {
         UnlockScreen(
+            vaultLocation = session.vaultLocation(),
+            existingEmptyMasterPassword = session.vaultUsesEmptyMasterPassword(),
+            vaultExists = session.vaultExists(),
             onUnlock = { password ->
                 session.unlock(password).onSuccess { onUnlockedChange(true) }
             },
@@ -54,7 +57,7 @@ fun AppShell(
         bottomBar = {
             Surface(tonalElevation = 2.dp) {
                 Text(
-                    text = "桥接：${bridge.detail}",
+                    text = "桥接：${bridge.detail}  ·  保险库：${session.vaultLocation()}",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -105,12 +108,10 @@ fun AppShell(
                         credentials = session.listCredentials(),
                         revision = revision,
                         onSave = {
-                            session.upsertCredential(it)
-                            bump()
+                            session.upsertCredential(it).also { bump() }
                         },
                         onDelete = {
-                            session.deleteCredential(it)
-                            bump()
+                            session.deleteCredential(it).also { bump() }
                         },
                     )
                     AppScreen.Whitelist -> WhitelistScreen(
@@ -124,7 +125,17 @@ fun AppShell(
                             bump()
                         },
                     )
-                    AppScreen.ImportExport -> ImportExportScreen()
+                    AppScreen.ImportExport -> ImportExportScreen(
+                        usedEmptyMasterPassword = session.usedEmptyMasterPassword,
+                        onExportEncrypted = { session.exportEncryptedBackup(it) },
+                        onImportEncrypted = { path, backupPassword ->
+                            session.importEncryptedBackup(path, backupPassword).also { bump() }
+                        },
+                        onExportPlainJson = { session.exportPlainJson(it) },
+                        onImportPlainJson = { path ->
+                            session.importPlainJson(path).also { bump() }
+                        },
+                    )
                 }
             }
         }

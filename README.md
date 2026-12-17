@@ -2,13 +2,13 @@
 
 面向内网站点的本地密码管理器。桌面端保管保险库和白名单；浏览器扩展在用户点击图标后，仅在白名单 host 上填充用户名和密码。
 
-本仓库当前是 **Kotlin Multiplatform + Compose Multiplatform 桌面骨架**，可在 Windows、macOS、Linux 上用 Gradle 打开、编译和运行。保险库加密、浏览器扩展和自动填充逻辑不在本阶段。
+本仓库当前包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**：解锁、凭据 CRUD、白名单维护，以及加密保险库的导入导出。浏览器扩展和自动填充逻辑仍未接通。
 
 ## 环境
 
-- JDK 17 或更高（本骨架使用 JVM 21 toolchain）
+- JDK 17 或更高（本项目使用 JVM 21 toolchain）
 - 不需要预先安装 Gradle：使用仓库里的 Gradle Wrapper（Gradle 8.14.5）
-- 运行桌面窗口需要图形界面；无头环境只能编译，不能弹出窗口
+- 运行桌面窗口需要图形界面；无头环境只能编译和跑测试，不能弹出窗口
 
 ## 用 IDE 打开
 
@@ -52,32 +52,68 @@ gradlew.bat :desktopApp:run
 
 产物目录：`desktopApp/build/compose/binaries/`。
 
+## 保险库文件
+
+解锁后凭据和白名单写入本机应用数据目录中的 `vault.ipvault`：
+
+| 系统 | 默认路径 |
+| --- | --- |
+| Windows | `%APPDATA%\IntranetPasswordAutofill\vault.ipvault` |
+| macOS | `~/Library/Application Support/IntranetPasswordAutofill/vault.ipvault` |
+| Linux | `$XDG_DATA_HOME/intranet-password-autofill/vault.ipvault`，未设置时为 `~/.local/share/intranet-password-autofill/vault.ipvault` |
+
+可用环境变量 `INTRANETPASS_DATA_DIR` 覆盖目录，便于测试。
+
+文件是 JSON 信封：明文只含格式、KDF 参数和盐；凭据与白名单在 AES-256-GCM 密文中。每次写入使用新的 12 字节 nonce。
+
+## 密钥派生
+
+- **非空主密码**：Argon2id（RFC 9106，BouncyCastle），默认 `memory=19456 KiB`、`iterations=2`、`parallelism=1`，每库独立 16 字节盐，输出 32 字节密钥。
+- **空主密码**：独立路径 `empty-master-v1`。Argon2id 的输入是公开常量 `intranetpass.empty-master-password.v1`，不是把空字符串当普通密码。解锁界面仍要求二次确认。空主密码只能防止随手打开文件，不能防止能读取本机文件的人。
+
+## 导入 / 导出
+
+- **加密备份**（`.ipbak`）：与保险库相同的 AES-GCM 信封。解锁后可导出；导入时先尝试当前主密码，失败后再询问备份主密码。导入成功后用当前保险库主密码写回本机文件。
+- **明文 JSON**：仅解锁后可选。文件带 `plaintext: true` 和中文警告，包含全部密码。导入会替换当前凭据和白名单。
+
 ## 模块与包结构
 
 | 路径 | 用途 |
 | --- | --- |
-| `shared/` | 共享 KMP 模块：领域模型、白名单、IPC 消息形状、Compose UI |
+| `shared/` | 共享 KMP 模块：领域模型、加密、保险库、白名单、IPC 消息形状、Compose UI |
 | `desktopApp/` | 桌面入口、窗口、Native Messaging / loopback 宿主占位、打包配置 |
-| `shared/.../vault` | 保险库会话与凭据模型 |
-| `shared/.../crypto` | 加密边界；当前是骨架实现，不落盘、不做真实加密 |
+| `shared/.../vault` | 保险库会话、落盘存储与凭据模型 |
+| `shared/.../crypto` | Argon2id + AES-GCM |
 | `shared/.../whitelist` | 域名白名单与 host 规范化 |
 | `shared/.../ipc` | Native Messaging 请求/响应形状与桥接状态 |
 | `shared/.../ui/unlock` | 解锁界面，支持空主密码并给出风险确认 |
-| `shared/.../ui/credentials` | 凭据列表与新增 |
+| `shared/.../ui/credentials` | 凭据列表与增删改 |
 | `shared/.../ui/whitelist` | 白名单维护 |
-| `shared/.../ui/importexport` | 导入 / 导出占位 |
+| `shared/.../ui/importexport` | 加密备份与明文 JSON |
 | `desktopApp/.../ipc` | Native Messaging host 与 localhost 回退桥占位 |
 
 ## 本阶段行为
 
-- 启动后先解锁；主密码可为空，空密码需二次确认。
-- 解锁后可在内存中增删凭据和白名单。
-- 关闭窗口后数据丢失。
-- 导入导出、加密保险库、Native Messaging 尚未接通。
+- 启动后先解锁；没有保险库时，首次解锁会创建文件。主密码可为空，空密码需二次确认。
+- 解锁后可增删改凭据和白名单，写入加密保险库。
+- 锁定或关闭窗口后，再次用同一主密码解锁可恢复数据。
+- 导入导出已接通。Native Messaging 尚未启动。
+
+## 验证建议
+
+```bash
+./gradlew :shared:jvmTest
+INTRANETPASS_DATA_DIR=/tmp/intranet-pass-verify ./gradlew :desktopApp:run
+```
+
+1. 用非空主密码创建保险库，保存一条凭据，锁定后再解锁，确认凭据仍在。
+2. 退出应用再启动，确认同一主密码能恢复；错误密码不能解锁。
+3. 另建空主密码保险库（可换一个 `INTRANETPASS_DATA_DIR`），确认警告对话框，并确认文件头含 `empty-master-v1`。
+4. 导出加密备份，清空或换目录后解锁并导入，确认凭据恢复。
+5. 导出明文 JSON，确认文件标明明文且包含密码；再导入应写回加密保险库。
 
 ## 后续
 
-1. 本地加密保险库（AES-GCM，主密码经 Argon2id 派生；空主密码走独立路径）。
-2. 白名单与扩展通信（优先 Native Messaging，回退 localhost + 一次性配对令牌）。
-3. Chrome / Edge MV3 与 Firefox 扩展：点击图标后填充用户名和密码。
-4. 安装包与各浏览器加载说明。
+1. 白名单与扩展通信（优先 Native Messaging，回退 localhost + 一次性配对令牌）。
+2. Chrome / Edge MV3 与 Firefox 扩展：点击图标后填充用户名和密码。
+3. 安装包与各浏览器加载说明。
