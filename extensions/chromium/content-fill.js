@@ -109,19 +109,70 @@
     return fallback.length ? fallback[fallback.length - 1] : null;
   }
 
-  function setNativeValue(element, value) {
-    element.focus();
-    const prototype = Object.getPrototypeOf(element);
-    const descriptor =
-      Object.getOwnPropertyDescriptor(prototype, "value") ||
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-    if (descriptor && descriptor.set) {
-      descriptor.set.call(element, value);
-    } else {
-      element.value = value;
+  function valueSetterFor(element) {
+    const descriptors = [
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value"),
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value"),
+    ];
+    for (const descriptor of descriptors) {
+      if (descriptor && typeof descriptor.set === "function") return descriptor.set;
     }
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-    element.dispatchEvent(new Event("change", { bubbles: true }));
+    return null;
+  }
+
+  function inputEventFor(value) {
+    if (typeof InputEvent === "function") {
+      return new InputEvent("input", {
+        bubbles: true,
+        composed: true,
+        data: value,
+        inputType: "insertReplacementText",
+      });
+    }
+    return new Event("input", { bubbles: true, composed: true });
+  }
+
+  function blurEvent() {
+    if (typeof FocusEvent === "function") {
+      return new FocusEvent("blur", { bubbles: false, composed: true });
+    }
+    return new Event("blur", { bubbles: false, composed: true });
+  }
+
+  function emitBlur(element) {
+    let received = false;
+    const mark = () => {
+      received = true;
+    };
+    element.addEventListener("blur", mark);
+    element.blur();
+    element.removeEventListener("blur", mark);
+    if (!received) {
+      element.dispatchEvent(blurEvent());
+      element.dispatchEvent(
+        typeof FocusEvent === "function"
+          ? new FocusEvent("focusout", { bubbles: true, composed: true })
+          : new Event("focusout", { bubbles: true, composed: true }),
+      );
+    }
+  }
+
+  function notifyFilled(element) {
+    element.dispatchEvent(inputEventFor(element.value));
+    element.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    emitBlur(element);
+  }
+
+  function setNativeValue(element, value) {
+    const text = value == null ? "" : String(value);
+    element.focus();
+    const setter = valueSetterFor(element);
+    if (setter) {
+      setter.call(element, text);
+    } else {
+      element.value = text;
+    }
+    notifyFilled(element);
   }
 
   function fillLogin(username, password) {
