@@ -6,7 +6,7 @@
 
 ## 环境
 
-- JDK 17 或更高（本项目使用 JVM 21 toolchain）
+- JDK 17 或更高（本项目使用 JVM 17 toolchain）
 - 不需要预先安装 Gradle：使用仓库里的 Gradle Wrapper（Gradle 8.14.5）
 - 运行桌面窗口需要图形界面；无头环境只能编译和跑测试，不能弹出窗口
 

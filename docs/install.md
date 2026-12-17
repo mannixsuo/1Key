@@ -9,7 +9,7 @@
 - 一台 Windows 或 Linux 电脑（macOS 安装包需在 Mac 上构建，见文末）。
 - Edge、Chrome 或 Firefox 其中之一。内网主浏览器是 Edge。
 - 安装包，或本仓库源码。安装包自带 Java 运行时，最终用户不必单独安装 JDK。
-- 构建安装包需要 JDK 17 或更高（本仓库使用 JVM 21）以及 JDK 自带的 `jpackage`。Linux 打 `.deb` 还需要 `fakeroot`。
+- 构建安装包需要 JDK 17 或更高（本仓库使用 JVM 17）以及 JDK 自带的 `jpackage`。Linux 打 `.deb` 还需要 `fakeroot`。
 
 默认扩展 ID 未改：
 
