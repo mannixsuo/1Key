@@ -32,6 +32,7 @@ fun AppShell(
     session: VaultSession,
     unlocked: Boolean,
     onUnlockedChange: (Boolean) -> Unit,
+    bridgeStatus: BridgeStatus = BridgeStatus.skeleton(),
 ) {
     if (!unlocked) {
         UnlockScreen(
@@ -47,7 +48,7 @@ fun AppShell(
 
     var screen by remember { mutableStateOf(AppScreen.Credentials) }
     var revision by remember { mutableIntStateOf(0) }
-    val bridge = remember { BridgeStatus.skeleton() }
+    val bridge = bridgeStatus
 
     fun bump() {
         revision += 1

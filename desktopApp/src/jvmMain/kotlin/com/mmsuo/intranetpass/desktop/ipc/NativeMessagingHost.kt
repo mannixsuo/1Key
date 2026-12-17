@@ -1,11 +1,16 @@
 package com.mmsuo.intranetpass.desktop.ipc
 
+import com.mmsuo.intranetpass.ipc.BridgeProtocol
+import com.mmsuo.intranetpass.ipc.NativeMessagingProxy
+
 /**
- * Desktop process entry that will later speak Chrome/Edge/Firefox Native Messaging
- * over stdin/stdout. The installer registers this host with the browsers.
+ * Desktop Native Messaging host. Browsers launch [NativeMessagingMain] as a
+ * separate stdio process; that process relays to the running desktop loopback.
  */
 object NativeMessagingHost {
-    const val HOST_NAME = "com.mmsuo.intranetpass"
+    const val HOST_NAME = BridgeProtocol.HOST_NAME
 
-    fun isStarted(): Boolean = false
+    fun runStdio() {
+        NativeMessagingProxy.run(System.`in`, System.out)
+    }
 }

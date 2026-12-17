@@ -1,10 +1,14 @@
 package com.mmsuo.intranetpass.desktop.ipc
 
+import com.mmsuo.intranetpass.ipc.BridgeStatus
+import com.mmsuo.intranetpass.ipc.LoopbackBridgeServer
+import com.mmsuo.intranetpass.vault.VaultSession
+
 /**
- * Fallback local IPC: localhost HTTP plus a one-time pairing token written by the desktop app.
+ * Fallback local IPC: localhost HTTP plus a pairing token written by the desktop app.
  */
 object LoopbackBridge {
-    const val DEFAULT_PORT = 0
+    fun start(session: VaultSession): LoopbackBridgeServer = LoopbackBridgeServer.start(session)
 
-    fun isStarted(): Boolean = false
+    fun unavailable(reason: String): BridgeStatus = BridgeStatus.unavailable(reason)
 }

@@ -1,0 +1,62 @@
+{
+  "protocolVersion": 1,
+  "hostName": "com.mmsuo.intranetpass",
+  "transports": {
+    "nativeMessaging": {
+      "framing": "uint32 little-endian length + UTF-8 JSON",
+      "stdio": true
+    },
+    "loopback": {
+      "bind": "127.0.0.1",
+      "rpcPath": "/v1/rpc",
+      "pairingFile": "bridge.json in the vault data directory",
+      "authHeader": "X-IntranetPass-Token or Authorization: Bearer <token>"
+    }
+  },
+  "rules": [
+    "Vault must be unlocked before lookupCredentials returns secrets.",
+    "Host matching is exact after normalization. Subdomain wildcards are rejected.",
+    "Non-whitelist hosts receive allowed=false and an empty credentials array.",
+    "No network calls. Secrets stay on the local machine."
+  ],
+  "requests": [
+    {
+      "type": "ping",
+      "requestId": "string",
+      "purpose": "Check whether the desktop app is running and the vault is unlocked."
+    },
+    {
+      "type": "getStatus",
+      "requestId": "string",
+      "purpose": "Same as ping, with type=status in the response."
+    },
+    {
+      "type": "checkWhitelist",
+      "requestId": "string",
+      "host": "location.host or URL",
+      "purpose": "Exact-host whitelist check after normalization."
+    },
+    {
+      "type": "lookupCredentials",
+      "requestId": "string",
+      "host": "location.host or URL",
+      "purpose": "Return username/password pairs for a whitelisted host."
+    }
+  ],
+  "responses": {
+    "pong": ["requestId", "unlocked", "appRunning", "whitelistCount"],
+    "status": ["requestId", "unlocked", "appRunning", "whitelistCount"],
+    "whitelistCheck": ["requestId", "unlocked", "allowed", "host", "normalizedHost"],
+    "credentials": ["requestId", "unlocked", "allowed", "host", "normalizedHost", "credentials[]"],
+    "error": ["requestId", "code", "message", "unlocked", "appRunning"]
+  },
+  "credential": ["id", "title", "host", "username", "password"],
+  "errorCodes": [
+    "INVALID_REQUEST",
+    "INVALID_HOST",
+    "LOCKED",
+    "APP_UNAVAILABLE",
+    "UNAUTHORIZED",
+    "INTERNAL"
+  ]
+}

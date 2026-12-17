@@ -1,0 +1,68 @@
+package com.mmsuo.intranetpass.ipc
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Shared JSON contract for Native Messaging and the loopback fallback.
+ * Transports wrap the same request/response objects.
+ */
+object BridgeProtocol {
+    const val VERSION = 1
+    const val HOST_NAME = "com.mmsuo.intranetpass"
+    const val LOOPBACK_HOST = "127.0.0.1"
+    const val RPC_PATH = "/v1/rpc"
+    const val PAIRING_FILE_NAME = "bridge.json"
+    const val TOKEN_HEADER = "X-IntranetPass-Token"
+    const val MAX_MESSAGE_BYTES = 1_048_576
+
+    const val TYPE_PING = "ping"
+    const val TYPE_GET_STATUS = "getStatus"
+    const val TYPE_CHECK_WHITELIST = "checkWhitelist"
+    const val TYPE_LOOKUP_CREDENTIALS = "lookupCredentials"
+
+    const val TYPE_PONG = "pong"
+    const val TYPE_STATUS = "status"
+    const val TYPE_WHITELIST_CHECK = "whitelistCheck"
+    const val TYPE_CREDENTIALS = "credentials"
+    const val TYPE_ERROR = "error"
+
+    const val CODE_INVALID_REQUEST = "INVALID_REQUEST"
+    const val CODE_INVALID_HOST = "INVALID_HOST"
+    const val CODE_LOCKED = "LOCKED"
+    const val CODE_APP_UNAVAILABLE = "APP_UNAVAILABLE"
+    const val CODE_UNAUTHORIZED = "UNAUTHORIZED"
+    const val CODE_INTERNAL = "INTERNAL"
+}
+
+@Serializable
+data class BridgeRequest(
+    val type: String,
+    val requestId: String,
+    val host: String? = null,
+)
+
+@Serializable
+data class BridgeCredential(
+    val id: String,
+    val title: String,
+    val host: String,
+    val username: String,
+    val password: String,
+)
+
+@Serializable
+data class BridgeResponse(
+    val type: String,
+    val requestId: String,
+    val protocolVersion: Int = BridgeProtocol.VERSION,
+    val ok: Boolean = true,
+    val unlocked: Boolean? = null,
+    val appRunning: Boolean? = null,
+    val allowed: Boolean? = null,
+    val host: String? = null,
+    val normalizedHost: String? = null,
+    val whitelistCount: Int? = null,
+    val credentials: List<BridgeCredential>? = null,
+    val code: String? = null,
+    val message: String? = null,
+)

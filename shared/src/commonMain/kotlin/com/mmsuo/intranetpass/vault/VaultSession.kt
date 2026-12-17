@@ -1,14 +1,20 @@
 package com.mmsuo.intranetpass.vault
 
 import com.mmsuo.intranetpass.whitelist.DomainWhitelist
+import com.mmsuo.intranetpass.whitelist.HostMatcher
 
 /**
  * Unlocked vault session. Mutations persist through [VaultStore] so credentials
  * survive process restart after the next unlock.
+ *
+ * Public methods are synchronized so the desktop UI and the local IPC bridge
+ * can share one session safely.
  */
 class VaultSession(
     private val store: VaultStore,
 ) {
+    private val lock = Any()
+
     var isUnlocked: Boolean = false
         private set
 
@@ -19,13 +25,13 @@ class VaultSession(
     private val credentials = mutableListOf<Credential>()
     private val whitelist = DomainWhitelist()
 
-    fun vaultExists(): Boolean = store.exists()
+    fun vaultExists(): Boolean = synchronized(lock) { store.exists() }
 
     fun vaultLocation(): String = store.locationDescription()
 
-    fun vaultUsesEmptyMasterPassword(): Boolean? = store.usesEmptyMasterPassword()
+    fun vaultUsesEmptyMasterPassword(): Boolean? = synchronized(lock) { store.usesEmptyMasterPassword() }
 
-    fun unlock(masterPassword: String): Result<Unit> {
+    fun unlock(masterPassword: String): Result<Unit> = synchronized(lock) {
         return runCatching {
             val snapshot = if (store.exists()) {
                 store.open(masterPassword).getOrThrow()
@@ -41,7 +47,7 @@ class VaultSession(
         }
     }
 
-    fun lock() {
+    fun lock() = synchronized(lock) {
         isUnlocked = false
         usedEmptyMasterPassword = false
         masterPassword = null
@@ -49,12 +55,12 @@ class VaultSession(
         whitelist.replaceAll(emptyList())
     }
 
-    fun listCredentials(): List<Credential> {
+    fun listCredentials(): List<Credential> = synchronized(lock) {
         requireUnlocked()
-        return credentials.toList()
+        credentials.toList()
     }
 
-    fun upsertCredential(credential: Credential): Result<Unit> {
+    fun upsertCredential(credential: Credential): Result<Unit> = synchronized(lock) {
         requireUnlocked()
         val previous = credentials.toList()
         val index = credentials.indexOfFirst { it.id == credential.id }
@@ -63,44 +69,66 @@ class VaultSession(
         } else {
             credentials.add(credential)
         }
-        return persistOrRollback { restoreCredentials(previous) }
+        persistOrRollback { restoreCredentials(previous) }
     }
 
-    fun deleteCredential(id: String): Result<Unit> {
+    fun deleteCredential(id: String): Result<Unit> = synchronized(lock) {
         requireUnlocked()
         val previous = credentials.toList()
         credentials.removeAll { it.id == id }
-        return persistOrRollback { restoreCredentials(previous) }
+        persistOrRollback { restoreCredentials(previous) }
     }
 
-    fun whitelistHosts(): List<String> {
+    fun whitelistHosts(): List<String> = synchronized(lock) {
         requireUnlocked()
-        return whitelist.hosts()
+        whitelist.hosts()
     }
 
-    fun addWhitelistHost(rawHost: String): Result<String> {
+    fun addWhitelistHost(rawHost: String): Result<String> = synchronized(lock) {
         requireUnlocked()
         val previous = whitelist.hosts()
         val added = whitelist.add(rawHost)
         if (added.isFailure) return added
-        return persistOrRollback { whitelist.replaceAll(previous) }.map { added.getOrThrow() }
+        persistOrRollback { whitelist.replaceAll(previous) }.map { added.getOrThrow() }
     }
 
-    fun removeWhitelistHost(host: String): Result<Unit> {
+    fun removeWhitelistHost(host: String): Result<Unit> = synchronized(lock) {
         requireUnlocked()
         val previous = whitelist.hosts()
         whitelist.remove(host)
-        return persistOrRollback { whitelist.replaceAll(previous) }
+        persistOrRollback { whitelist.replaceAll(previous) }
     }
 
-    fun isHostWhitelisted(host: String): Boolean {
+    fun isHostWhitelisted(host: String): Boolean = synchronized(lock) {
         requireUnlocked()
-        return whitelist.matches(host)
+        whitelist.matches(host)
     }
 
-    fun exportEncryptedBackup(destination: String): Result<Unit> {
+    /**
+     * Fill-gate lookup for the extension bridge.
+     * Locked vaults fail. Non-whitelist hosts return no credentials.
+     * Matching is exact after [HostMatcher.normalize].
+     */
+    fun lookupCredentialsForHost(rawHost: String): Result<HostCredentialLookup> = synchronized(lock) {
+        if (!isUnlocked) {
+            return Result.failure(IllegalStateException("Vault is locked"))
+        }
+        val host = HostMatcher.normalize(rawHost)
+            ?: return Result.success(
+                HostCredentialLookup(host = rawHost, allowed = false, credentials = emptyList()),
+            )
+        if (!whitelist.matches(host)) {
+            return Result.success(
+                HostCredentialLookup(host = host, allowed = false, credentials = emptyList()),
+            )
+        }
+        val matches = credentials.filter { HostMatcher.normalize(it.host) == host }
+        Result.success(HostCredentialLookup(host = host, allowed = true, credentials = matches))
+    }
+
+    fun exportEncryptedBackup(destination: String): Result<Unit> = synchronized(lock) {
         requireUnlocked()
-        return store.exportEncryptedBackup(
+        store.exportEncryptedBackup(
             destination = destination,
             snapshot = snapshot(),
             masterPassword = requirePassword(),
@@ -108,22 +136,22 @@ class VaultSession(
         )
     }
 
-    fun importEncryptedBackup(source: String, backupPassword: String? = null): Result<Unit> {
+    fun importEncryptedBackup(source: String, backupPassword: String? = null): Result<Unit> = synchronized(lock) {
         requireUnlocked()
         val password = backupPassword ?: requirePassword()
-        return store.importEncryptedBackup(source, password).mapCatching { imported ->
+        store.importEncryptedBackup(source, password).mapCatching { imported ->
             replaceAndPersist(imported).getOrThrow()
         }
     }
 
-    fun exportPlainJson(destination: String): Result<Unit> {
+    fun exportPlainJson(destination: String): Result<Unit> = synchronized(lock) {
         requireUnlocked()
-        return store.exportPlainJson(destination, snapshot())
+        store.exportPlainJson(destination, snapshot())
     }
 
-    fun importPlainJson(source: String): Result<Unit> {
+    fun importPlainJson(source: String): Result<Unit> = synchronized(lock) {
         requireUnlocked()
-        return store.importPlainJson(source).mapCatching { imported ->
+        store.importPlainJson(source).mapCatching { imported ->
             replaceAndPersist(imported).getOrThrow()
         }
     }
