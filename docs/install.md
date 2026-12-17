@@ -1,0 +1,236 @@
+# 安装与日常使用
+
+本文说明如何安装桌面应用、注册浏览器宿主、加载 Chrome / Edge / Firefox 扩展，以及在白名单站点上点击图标填充用户名和密码。开发者从源码运行时，步骤相同，只是桌面应用和宿主来自 Gradle，而不是安装包。
+
+协议细节见 [`ipc-bridge.md`](ipc-bridge.md)。扩展行为见 [`browser-extensions.md`](browser-extensions.md)。
+
+## 需要准备的东西
+
+- 一台 Windows 或 Linux 电脑（macOS 安装包需在 Mac 上构建，见文末）。
+- Edge、Chrome 或 Firefox 其中之一。内网主浏览器是 Edge。
+- 安装包，或本仓库源码。安装包自带 Java 运行时，最终用户不必单独安装 JDK。
+- 构建安装包需要 JDK 17 或更高（本仓库使用 JVM 21）以及 JDK 自带的 `jpackage`。Linux 打 `.deb` 还需要 `fakeroot`。
+
+默认扩展 ID 未改：
+
+- Chrome / Edge：`gnknchkoacddibpoppnalfhlbnlbhaon`
+- Firefox：`intranetpass@mmsuo`
+
+## 构建安装包
+
+在仓库根目录执行。构建机必须与目标系统一致：Linux 打出 Linux 包，Windows 打出 Windows 包。
+
+### Linux
+
+```bash
+./gradlew :desktopApp:packageInstallBundle
+```
+
+产物：
+
+| 文件 | 路径 |
+| --- | --- |
+| Debian 安装包 | `desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill_0.1.0_amd64.deb`（`packageInstallBundle` 会把注册脚本、扩展和本文重新打进 Deb） |
+| 免安装压缩包 | `desktopApp/build/compose/binaries/main/zip/intranet-password-autofill-0.1.0-linux-<arch>.zip` |
+| 已展开的应用目录 | `desktopApp/build/compose/binaries/main/app/IntranetPasswordAutofill/` |
+
+压缩包和应用目录里已经包含：
+
+- `bin/IntranetPasswordAutofill`：桌面应用
+- `bin/intranetpass-nmh`：打包后的 Native Messaging 宿主，使用安装包自带运行时
+- `register-native-host.sh` / `unregister-native-host.sh`
+- `extensions/chromium`、`extensions/firefox`
+- `docs/install.md`
+
+### Windows
+
+在 Windows 上执行：
+
+```bat
+gradlew.bat :desktopApp:packageInstallBundle
+```
+
+产物：
+
+| 文件 | 路径 |
+| --- | --- |
+| MSI 安装包 | `desktopApp\build\compose\binaries\main\msi\` |
+| 免安装压缩包 | `desktopApp\build\compose\binaries\main\zip\intranet-password-autofill-0.1.0-windows-<arch>.zip` |
+| 已展开的应用目录 | `desktopApp\build\compose\binaries\main\app\IntranetPasswordAutofill\` |
+
+Windows 应用目录包含 `IntranetPasswordAutofill.exe`、`intranetpass-nmh.bat`、注册脚本和扩展目录。MSI 默认按当前用户安装，并允许选择安装目录。
+
+生成 MSI 需要本机已安装 WiX Toolset。若只有压缩包，解压后即可使用。
+
+### macOS
+
+本仓库的 Linux 构建机不能生成可运行的 macOS 包。在 Mac 上执行：
+
+```bash
+./gradlew :desktopApp:packageInstallBundle
+```
+
+会得到 DMG 和 zip。注册脚本使用 `IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh`。
+
+也可以只生成当前系统的 Compose 分发：
+
+```bash
+./gradlew :desktopApp:packageDistributionForCurrentOS
+./gradlew :desktopApp:createDistributable
+./gradlew :desktopApp:packageInstallZip
+```
+
+`packageDistributionForCurrentOS` 与 `createDistributable` 会在应用镜像中写入打包宿主和扩展目录。
+
+## 安装桌面应用
+
+### Linux：Debian 包
+
+```bash
+sudo dpkg -i desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill_0.1.0_amd64.deb
+```
+
+安装位置是 `/opt/intranetpasswordautofill/`。启动：
+
+```bash
+/opt/intranetpasswordautofill/bin/IntranetPasswordAutofill
+```
+
+应用菜单中也会出现 **IntranetPasswordAutofill**。
+
+### Linux：压缩包
+
+解压后进入目录，运行 `bin/IntranetPasswordAutofill`。把目录放到固定位置，例如 `~/apps/IntranetPasswordAutofill`。之后如果挪动目录，需要重新注册宿主。
+
+### Windows：MSI
+
+双击 MSI，按当前用户完成安装。默认目录类似：
+
+`%LOCALAPPDATA%\IntranetPasswordAutofill\`
+
+从开始菜单或安装目录中的 `IntranetPasswordAutofill.exe` 启动。
+
+### Windows：压缩包
+
+解压后运行 `IntranetPasswordAutofill.exe`。同样不要在注册之后随意移动该目录。
+
+首次启动会进入解锁界面。没有保险库时，第一次解锁会创建本机加密文件：
+
+| 系统 | 保险库路径 |
+| --- | --- |
+| Windows | `%APPDATA%\IntranetPasswordAutofill\vault.ipvault` |
+| macOS | `~/Library/Application Support/IntranetPasswordAutofill/vault.ipvault` |
+| Linux | `~/.local/share/intranet-password-autofill/vault.ipvault` |
+
+主密码可以为空。空主密码会弹出风险确认：它只能防止随手打开文件，不能防止能读取本机文件的人。
+
+桌面应用需要保持运行。浏览器扩展通过本机宿主询问已解锁的保险库；应用退出后，扩展无法取到凭据。
+
+## 注册 Native Messaging 宿主
+
+浏览器不会读取 Gradle 类路径。安装包内的宿主是上面的 `intranetpass-nmh`（Windows 为 `.bat`），注册后清单里的 `path` 指向该文件。
+
+任选一种方式，均为当前用户，不需要管理员：
+
+1. **应用内注册。** 启动桌面应用并解锁，打开左侧 **扩展**，点击 **为当前用户注册 Native Messaging**。
+2. **命令行注册。** 在安装目录执行脚本，或启动应用时带参数：
+
+Linux 安装包 / 压缩包：
+
+```bash
+/opt/intranetpasswordautofill/register-native-host.sh
+# Deb 里也有一份：/opt/intranetpasswordautofill/lib/install/register-native-host.sh
+# 或在解压目录执行
+./register-native-host.sh
+# 或
+/opt/intranetpasswordautofill/bin/IntranetPasswordAutofill --register-native-host
+```
+
+Windows：
+
+```bat
+powershell -ExecutionPolicy Bypass -File .\register-native-host.ps1
+IntranetPasswordAutofill.exe --register-native-host
+```
+
+若浏览器显示的扩展 ID 与默认值不同，先设置 `CHROME_EXTENSION_ID` 或 `FIREFOX_EXTENSION_ID`，再重新注册。
+
+取消注册：
+
+```bash
+./unregister-native-host.sh
+# Windows:
+powershell -ExecutionPolicy Bypass -File .\unregister-native-host.ps1
+# 或应用参数：
+--unregister-native-host
+```
+
+从源码开发时，仍可先执行 `./gradlew :desktopApp:prepareNativeHost`，再运行仓库里的 `scripts/register-native-host.sh`。该包装脚本只用于开发，指向本机 Gradle 编译产物，不能当作安装包分发。
+
+## 加载扩展
+
+扩展尚未上架应用商店，需要以开发者模式加载安装包或仓库中的目录。安装包内路径是 `extensions/chromium` 和 `extensions/firefox`。
+
+### Edge
+
+1. 打开 `edge://extensions`。
+2. 打开 **开发人员模式**。
+3. 点击 **加载解压缩的扩展**。
+4. 选择 `extensions/chromium`（含 `manifest.json` 的那一层）。
+5. 把扩展固定到工具栏。扩展 ID 应为 `gnknchkoacddibpoppnalfhlbnlbhaon`。
+
+企业策略若禁用开发人员模式，需要管理员允许后才能加载。
+
+### Chrome
+
+1. 打开 `chrome://extensions`。
+2. 打开 **开发者模式**。
+3. 点击 **加载已解压的扩展程序**，选择 `extensions/chromium`。
+4. 固定到工具栏。
+
+### Firefox
+
+1. 打开 `about:debugging#/runtime/this-firefox`。
+2. 点击 **临时载入附加组件**。
+3. 选择 `extensions/firefox/manifest.json`。
+4. 确认附加组件 ID 为 `intranetpass@mmsuo`。
+
+临时加载在 Firefox 重启后会消失，需要重新载入。
+
+## 解锁、白名单和填充
+
+1. 启动桌面应用，输入主密码解锁。空主密码需再次确认。
+2. 打开 **白名单**，添加登录页的精确 host，例如 `portal.intranet.local`。不要写协议、路径或通配符。`app.portal.intranet.local` 不会命中 `portal.intranet.local`。
+3. 打开 **凭据**，保存该 host 的用户名和密码。
+4. 在浏览器打开该内网登录页。页面加载时不会自动填充。
+5. 点击工具栏上的扩展图标。
+6. 仅当保险库已解锁、host 在白名单、并且页面上能找到密码框时，才会填入用户名和密码。多条凭据时先在弹出页选择账号。
+
+下列情况不会填充，弹出页会说明原因：
+
+- 桌面应用未运行
+- 保险库已锁定
+- 当前 host 不在白名单
+- 没有该 host 的凭据
+- 页面上找不到密码框
+
+扩展只填用户名和密码，不提交表单，不填验证码或其他字段，也不把密码发到外网。
+
+## 导入导出
+
+解锁后打开 **导入 / 导出**：
+
+- 加密备份 `.ipbak` 可在另一台已安装本应用的电脑上导入。
+- 明文 JSON 含全部密码，只在需要人工查看时导出。
+
+## 常见问题
+
+**扩展提示找不到宿主。** 确认已注册，并重启浏览器。用自定义 `--user-data-dir` 启动 Chrome / Edge 时，还要把宿主清单放到该配置目录的 `NativeMessagingHosts` 中。默认用户配置读取系统登记的当前用户路径。
+
+**扩展提示桌面应用未运行。** 先启动并解锁桌面应用，确认数据目录中有 `bridge.json`。
+
+**挪动了安装目录。** 重新注册宿主，让清单指向新的 `intranetpass-nmh` 路径。
+
+**Linux 无法弹出窗口。** 需要图形界面。服务器或无头环境只能编译，不能使用桌面窗口。
+
+**Windows 提示找不到 java。** 安装包内的 `intranetpass-nmh.bat` 会优先使用 `runtime\bin\java.exe`。请使用完整安装目录，不要只复制 exe。

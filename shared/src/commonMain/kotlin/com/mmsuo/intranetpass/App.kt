@@ -15,6 +15,14 @@ import com.mmsuo.intranetpass.vault.VaultSession
 fun App(
     session: VaultSession? = null,
     bridgeStatus: BridgeStatus = BridgeStatus.skeleton(),
+    nativeHostDetail: String = "Native Messaging 宿主尚未注册",
+    nativeHostPath: String? = null,
+    onRegisterNativeHost: () -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入宿主注册"))
+    },
+    onUnregisterNativeHost: () -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入宿主注册"))
+    },
 ) {
     val vaultSession = session ?: remember { VaultSession(defaultVaultStore()) }
     var unlocked by remember { mutableStateOf(false) }
@@ -25,6 +33,10 @@ fun App(
             unlocked = unlocked,
             onUnlockedChange = { unlocked = it },
             bridgeStatus = bridgeStatus,
+            nativeHostDetail = nativeHostDetail,
+            nativeHostPath = nativeHostPath,
+            onRegisterNativeHost = onRegisterNativeHost,
+            onUnregisterNativeHost = onUnregisterNativeHost,
         )
     }
 }

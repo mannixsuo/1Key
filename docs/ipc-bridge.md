@@ -7,7 +7,7 @@
 ## 传输
 
 1. **Native Messaging（优先）**  
-   浏览器拉起 `desktopApp/build/native-host/intranetpass-nmh`（Windows 为 `.bat`）。帧格式：4 字节小端长度 + UTF-8 JSON。宿主进程把请求转到已启动桌面应用的回环接口。
+   浏览器拉起已注册的宿主。安装包中是 `bin/intranetpass-nmh`（Windows 为应用目录下的 `intranetpass-nmh.bat`），使用自带运行时。开发环境才是 `desktopApp/build/native-host/intranetpass-nmh`。帧格式：4 字节小端长度 + UTF-8 JSON。宿主进程把请求转到已启动桌面应用的回环接口。
 
 2. **Loopback 回退**  
    桌面应用启动后监听 `127.0.0.1:<临时端口>`，路径 `POST /v1/rpc`。配对信息写在数据目录的 `bridge.json`：
@@ -40,7 +40,9 @@
 
 ## 注册 Native Messaging 宿主
 
-先生成包装脚本：
+安装包、应用内 **扩展** 页和 `--register-native-host` 都会把当前用户清单指向打包后的宿主。完整步骤见 [`install.md`](install.md)。
+
+开发环境先生成 Gradle 包装脚本：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
@@ -58,6 +60,8 @@ Windows：
 gradlew.bat :desktopApp:prepareNativeHost
 powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 ```
+
+脚本会依次查找 `NATIVE_HOST_PATH`、安装目录中的打包宿主、`/opt/intranetpasswordautofill`，以及开发用的 `desktopApp/build/native-host`。清单写在应用数据目录的 `native-messaging/` 下，避免指向随后被清理的构建产物。
 
 默认允许的扩展 ID：
 

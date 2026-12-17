@@ -21,7 +21,9 @@
 
 ## 先注册 Native Messaging 宿主
 
-桌面应用必须处于运行且已解锁状态。先生成宿主包装脚本并注册到当前用户：
+桌面应用必须处于运行且已解锁状态。安装用户按 [`install.md`](install.md) 注册打包宿主：应用 **扩展** 页、安装目录脚本，或 `--register-native-host`。
+
+从源码开发时：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
@@ -46,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 1. 打开 `edge://extensions`。
 2. 打开左下角 **开发人员模式**。
 3. 点击 **加载解压缩的扩展**。
-4. 选择仓库里的 `extensions/chromium` 目录（含 `manifest.json` 的那一层）。
+4. 选择 `extensions/chromium` 目录（含 `manifest.json` 的那一层）。安装包内也有这份目录。
 5. 把扩展固定到工具栏。打开 `edge://extensions` 可查看扩展 ID，应与 `gnknchkoacddibpoppnalfhlbnlbhaon` 一致。
 6. 先启动并解锁桌面应用，再打开白名单内网登录页，点击扩展图标。
 

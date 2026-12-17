@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.credentials.CredentialsScreen
+import com.mmsuo.intranetpass.ui.extensions.ExtensionsScreen
 import com.mmsuo.intranetpass.ui.importexport.ImportExportScreen
 import com.mmsuo.intranetpass.ui.unlock.UnlockScreen
 import com.mmsuo.intranetpass.ui.whitelist.WhitelistScreen
@@ -33,6 +34,14 @@ fun AppShell(
     unlocked: Boolean,
     onUnlockedChange: (Boolean) -> Unit,
     bridgeStatus: BridgeStatus = BridgeStatus.skeleton(),
+    nativeHostDetail: String = "Native Messaging 宿主尚未注册",
+    nativeHostPath: String? = null,
+    onRegisterNativeHost: () -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入宿主注册"))
+    },
+    onUnregisterNativeHost: () -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入宿主注册"))
+    },
 ) {
     if (!unlocked) {
         UnlockScreen(
@@ -94,6 +103,7 @@ fun AppShell(
                                     AppScreen.Credentials -> "凭据"
                                     AppScreen.Whitelist -> "名单"
                                     AppScreen.ImportExport -> "备份"
+                                    AppScreen.Extensions -> "扩展"
                                 },
                             )
                         },
@@ -136,6 +146,12 @@ fun AppShell(
                         onImportPlainJson = { path ->
                             session.importPlainJson(path).also { bump() }
                         },
+                    )
+                    AppScreen.Extensions -> ExtensionsScreen(
+                        nativeHostDetail = nativeHostDetail,
+                        nativeHostPath = nativeHostPath,
+                        onRegisterNativeHost = onRegisterNativeHost,
+                        onUnregisterNativeHost = onUnregisterNativeHost,
                     )
                 }
             }

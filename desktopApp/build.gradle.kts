@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.gradle.internal.os.OperatingSystem
 import java.io.File
 
 plugins {
@@ -32,11 +33,34 @@ compose.desktop {
             packageVersion = "0.1.0"
             description = "Intranet password autofill desktop vault"
             vendor = "mmsuo"
+            includeAllModules = true
+            linux {
+                shortcut = true
+                menuGroup = "Office"
+                appCategory = "Office"
+                debMaintainer = "mmsuo <mmsuo@localhost>"
+            }
+            windows {
+                shortcut = true
+                menu = true
+                menuGroup = "IntranetPasswordAutofill"
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "8f3c2a11-6d4e-4b91-9c2a-1a7e5b0d4f22"
+            }
+            macOS {
+                bundleID = "com.mmsuo.intranetpass"
+                dockName = "内网密码填充"
+            }
         }
     }
 }
 
 val nativeHostDir = layout.buildDirectory.dir("native-host")
+val nativeHostMainClass = "com.mmsuo.intranetpass.desktop.NativeMessagingMainKt"
+val desktopMainClass = "com.mmsuo.intranetpass.desktop.MainKt"
+val packageNameValue = "IntranetPasswordAutofill"
+val packageVersionValue = "0.1.0"
 
 tasks.register<JavaExec>("runNativeMessagingHost") {
     group = "application"
@@ -44,13 +68,13 @@ tasks.register<JavaExec>("runNativeMessagingHost") {
     dependsOn("compileKotlinJvm", ":shared:jvmJar")
     classpath = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles +
         files(kotlin.jvm().compilations.getByName("main").output.classesDirs)
-    mainClass.set("com.mmsuo.intranetpass.desktop.NativeMessagingMainKt")
+    mainClass.set(nativeHostMainClass)
     standardInput = System.`in`
 }
 
 tasks.register("prepareNativeHost") {
     group = "distribution"
-    description = "Write Native Messaging wrapper scripts and host manifests."
+    description = "Write Native Messaging wrapper scripts and host manifests for Gradle development."
     dependsOn("compileKotlinJvm", ":shared:jvmJar")
     inputs.files(kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles)
     inputs.files(kotlin.jvm().compilations.getByName("main").output.classesDirs)
@@ -75,7 +99,7 @@ tasks.register("prepareNativeHost") {
             else
               JAVA_BIN="java"
             fi
-            exec "${'$'}JAVA_BIN" -cp "$(cat "${'$'}DIR/classpath.txt")" com.mmsuo.intranetpass.desktop.NativeMessagingMainKt
+            exec "${'$'}JAVA_BIN" -cp "$(cat "${'$'}DIR/classpath.txt")" $nativeHostMainClass
             """.trimIndent() + "\n",
         )
         unixWrapper.setExecutable(true)
@@ -91,8 +115,255 @@ tasks.register("prepareNativeHost") {
               set JAVA_BIN=java
             )
             set /p CP=<"%DIR%classpath.txt"
-            "%JAVA_BIN%" -cp "%CP%" com.mmsuo.intranetpass.desktop.NativeMessagingMainKt
+            "%JAVA_BIN%" -cp "%CP%" $nativeHostMainClass
             """.trimIndent() + "\r\n",
         )
     }
+}
+
+val assembleInstallImage = tasks.register("assembleInstallImage") {
+    group = "distribution"
+    description = "Add the packaged Native Messaging host, extensions, and install scripts to the Compose app image."
+    dependsOn("createDistributable")
+    val appRoot = layout.buildDirectory.dir("compose/binaries/main/app")
+    inputs.dir(appRoot)
+    inputs.dir(rootProject.layout.projectDirectory.dir("extensions"))
+    inputs.files(
+        rootProject.file("scripts/register-native-host.sh"),
+        rootProject.file("scripts/register-native-host.ps1"),
+        rootProject.file("scripts/unregister-native-host.sh"),
+        rootProject.file("scripts/unregister-native-host.ps1"),
+        rootProject.file("docs/install.md"),
+        rootProject.file("docs/browser-extensions.md"),
+        rootProject.file("docs/ipc-bridge.md"),
+    )
+    outputs.dir(appRoot)
+    outputs.upToDateWhen { false }
+    doLast {
+        val root = appRoot.get().asFile
+        val os = OperatingSystem.current()
+        val image = when {
+            os.isMacOsX -> File(root, "$packageNameValue.app")
+            else -> File(root, packageNameValue)
+        }
+        check(image.isDirectory) { "Compose app image is missing: ${image.absolutePath}" }
+
+        when {
+            os.isMacOsX -> injectMacOsNativeHost(image)
+            os.isWindows -> injectWindowsNativeHost(image)
+            else -> injectLinuxNativeHost(image)
+        }
+
+        val extrasRoot = if (os.isMacOsX) root else image
+        copyInstallExtras(extrasRoot)
+        File(extrasRoot, "INSTALL.txt").writeText(installPointerText(os))
+        if (os.isLinux) {
+            copyInstallExtras(File(image, "lib/install"))
+            File(image, "lib/install/INSTALL.txt").writeText(installPointerText(os))
+        }
+        if (os.isWindows) {
+            copyInstallExtras(File(image, "app/install"))
+            File(image, "app/install/INSTALL.txt").writeText(installPointerText(os))
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.named("createDistributable") {
+        finalizedBy(assembleInstallImage)
+    }
+    listOf(
+        "packageDeb",
+        "packageMsi",
+        "packageDmg",
+        "packageDistributionForCurrentOS",
+        "runDistributable",
+    ).forEach { taskName ->
+        tasks.matching { it.name == taskName }.configureEach {
+            dependsOn(assembleInstallImage)
+        }
+    }
+}
+
+tasks.register<Zip>("packageInstallZip") {
+    group = "distribution"
+    description = "Zip the assembled desktop app image, packaged native host, extensions, and install docs."
+    dependsOn(assembleInstallImage)
+    val os = OperatingSystem.current()
+    val osTag = when {
+        os.isWindows -> "windows"
+        os.isMacOsX -> "macos"
+        else -> "linux"
+    }
+    val arch = System.getProperty("os.arch").orEmpty().ifBlank { "unknown" }
+    archiveFileName.set("intranet-password-autofill-$packageVersionValue-$osTag-$arch.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/zip"))
+    from(layout.buildDirectory.dir("compose/binaries/main/app"))
+}
+
+val packageInstallDeb = tasks.register("packageInstallDeb") {
+    group = "distribution"
+    description = "Rebuild the Linux Deb so it keeps install scripts, extensions, and docs."
+    dependsOn("packageDeb", assembleInstallImage)
+    onlyIf { OperatingSystem.current().isLinux }
+    val debDir = layout.buildDirectory.dir("compose/binaries/main/deb")
+    val imageDir = layout.buildDirectory.dir("compose/binaries/main/app/$packageNameValue")
+    inputs.dir(debDir)
+    inputs.dir(imageDir)
+    outputs.dir(debDir)
+    outputs.upToDateWhen { false }
+    doLast {
+        val debFile = debDir.get().asFile.listFiles()?.firstOrNull { it.extension == "deb" }
+            ?: error("Linux deb is missing under ${debDir.get().asFile.absolutePath}")
+        val work = layout.buildDirectory.dir("compose/tmp/install-deb").get().asFile
+        work.deleteRecursively()
+        work.mkdirs()
+        execOps(listOf("dpkg-deb", "-R", debFile.absolutePath, work.absolutePath))
+        val installRoot = File(work, "opt/intranetpasswordautofill")
+        check(installRoot.isDirectory) { "Deb is missing /opt/intranetpasswordautofill" }
+        copyInstallExtras(installRoot)
+        File(installRoot, "INSTALL.txt").writeText(installPointerText(OperatingSystem.current()))
+        File(installRoot, "bin/intranetpass-nmh").setExecutable(true, false)
+        File(installRoot, "register-native-host.sh").setExecutable(true, false)
+        File(installRoot, "unregister-native-host.sh").setExecutable(true, false)
+        File(installRoot, "lib/install/register-native-host.sh").setExecutable(true, false)
+        File(installRoot, "lib/install/unregister-native-host.sh").setExecutable(true, false)
+        val rebuilt = File(debFile.parentFile, debFile.name)
+        execOps(listOf("fakeroot", "dpkg-deb", "--build", work.absolutePath, rebuilt.absolutePath))
+    }
+}
+
+tasks.register("packageInstallBundle") {
+    group = "distribution"
+    description = "Build the current OS installer plus a portable zip that includes the packaged native host."
+    dependsOn("packageDistributionForCurrentOS", "packageInstallZip")
+    if (OperatingSystem.current().isLinux) {
+        dependsOn(packageInstallDeb)
+    }
+}
+
+fun copyInstallExtras(targetRoot: File) {
+    targetRoot.mkdirs()
+    copyDir(rootProject.file("extensions/chromium"), File(targetRoot, "extensions/chromium"))
+    copyDir(rootProject.file("extensions/firefox"), File(targetRoot, "extensions/firefox"))
+    copyFile(rootProject.file("scripts/register-native-host.sh"), File(targetRoot, "register-native-host.sh"), executable = true)
+    copyFile(rootProject.file("scripts/unregister-native-host.sh"), File(targetRoot, "unregister-native-host.sh"), executable = true)
+    copyFile(rootProject.file("scripts/register-native-host.ps1"), File(targetRoot, "register-native-host.ps1"))
+    copyFile(rootProject.file("scripts/unregister-native-host.ps1"), File(targetRoot, "unregister-native-host.ps1"))
+    val docsDir = File(targetRoot, "docs").apply { mkdirs() }
+    copyFile(rootProject.file("docs/install.md"), File(docsDir, "install.md"))
+    copyFile(rootProject.file("docs/browser-extensions.md"), File(docsDir, "browser-extensions.md"))
+    copyFile(rootProject.file("docs/ipc-bridge.md"), File(docsDir, "ipc-bridge.md"))
+}
+
+fun injectLinuxNativeHost(image: File) {
+    val launcher = File(image, "bin/$packageNameValue")
+    check(launcher.isFile) { "Linux launcher is missing: ${launcher.absolutePath}" }
+    val host = File(image, "bin/intranetpass-nmh")
+    launcher.copyTo(host, overwrite = true)
+    host.setExecutable(true, false)
+
+    val sourceCfg = File(image, "lib/app/$packageNameValue.cfg")
+    check(sourceCfg.isFile) { "Linux launcher cfg is missing: ${sourceCfg.absolutePath}" }
+    File(image, "lib/app/intranetpass-nmh.cfg").writeText(rewriteMainClass(sourceCfg.readText()))
+}
+
+fun injectWindowsNativeHost(image: File) {
+    val bat = File(image, "intranetpass-nmh.bat")
+    bat.writeText(windowsPackagedHostScript())
+}
+
+fun injectMacOsNativeHost(appBundle: File) {
+    val macosDir = File(appBundle, "Contents/MacOS")
+    macosDir.mkdirs()
+    val host = File(macosDir, "intranetpass-nmh")
+    host.writeText(macOsPackagedHostScript())
+    host.setExecutable(true, false)
+}
+
+fun rewriteMainClass(cfg: String): String {
+    val pattern = Regex("(?m)^app\\.mainclass=.*$")
+    check(pattern.containsMatchIn(cfg)) { "Launcher cfg does not declare app.mainclass" }
+    return pattern.replace(cfg, "app.mainclass=$nativeHostMainClass")
+}
+
+fun windowsPackagedHostScript(): String = """
+    @echo off
+    setlocal
+    set "DIR=%~dp0"
+    set "JAVA=%DIR%runtime\bin\java.exe"
+    if not exist "%JAVA%" (
+      if defined JAVA_HOME (
+        set "JAVA=%JAVA_HOME%\bin\java.exe"
+      ) else (
+        set "JAVA=java"
+      )
+    )
+    set "CP=%DIR%app\*"
+    "%JAVA%" -cp "%CP%" $nativeHostMainClass
+""".trimIndent().replace("\n", "\r\n") + "\r\n"
+
+fun macOsPackagedHostScript(): String = """
+    #!/usr/bin/env bash
+    set -euo pipefail
+    DIR="$(cd "$(dirname "${'$'}{BASH_SOURCE[0]}")" && pwd)"
+    CONTENTS="$(cd "${'$'}DIR/.." && pwd)"
+    JAVA="${'$'}CONTENTS/runtime/Contents/Home/bin/java"
+    if [[ ! -x "${'$'}JAVA" ]]; then
+      if [[ -n "${'$'}{JAVA_HOME:-}" ]]; then
+        JAVA="${'$'}JAVA_HOME/bin/java"
+      else
+        JAVA="java"
+      fi
+    fi
+    shopt -s nullglob
+    jars=("${'$'}CONTENTS/app/"*.jar)
+    if [[ ${'$'}{#jars[@]} -eq 0 ]]; then
+      echo "intranetpass-nmh: cannot find application jars under ${'$'}CONTENTS/app" >&2
+      exit 1
+    fi
+    CP="${'$'}(IFS=:; echo "${'$'}{jars[*]}")"
+    exec "${'$'}JAVA" -cp "${'$'}CP" $nativeHostMainClass
+""".trimIndent() + "\n"
+
+fun installPointerText(os: OperatingSystem): String {
+    val start = when {
+        os.isWindows -> "IntranetPasswordAutofill.exe"
+        os.isMacOsX -> "IntranetPasswordAutofill.app"
+        else -> "bin/IntranetPasswordAutofill"
+    }
+    val register = when {
+        os.isWindows -> "powershell -ExecutionPolicy Bypass -File .\\register-native-host.ps1"
+        else -> "./register-native-host.sh"
+    }
+    return """
+        内网密码填充 — 安装包
+
+        1. 启动桌面应用：$start
+        2. 注册浏览器宿主：$register
+           也可以启动应用后，在「扩展」页点击注册。
+        3. 加载扩展：Chrome / Edge 加载 extensions/chromium；Firefox 临时加载 extensions/firefox/manifest.json。
+        4. 完整步骤见 docs/install.md。
+    """.trimIndent() + "\n"
+}
+
+fun copyDir(from: File, to: File) {
+    check(from.isDirectory) { "Missing directory: ${from.absolutePath}" }
+    to.deleteRecursively()
+    from.copyRecursively(to, overwrite = true)
+}
+
+fun copyFile(from: File, to: File, executable: Boolean = false) {
+    check(from.isFile) { "Missing file: ${from.absolutePath}" }
+    to.parentFile?.mkdirs()
+    from.copyTo(to, overwrite = true)
+    if (executable) {
+        to.setExecutable(true, false)
+    }
+}
+
+fun execOps(command: List<String>) {
+    val process = ProcessBuilder(command).inheritIO().start()
+    val code = process.waitFor()
+    check(code == 0) { "Command failed ($code): ${command.joinToString(" ")}" }
 }
