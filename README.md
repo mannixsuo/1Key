@@ -2,7 +2,7 @@
 
 面向内网站点的本地密码管理器。桌面端保管保险库和白名单；浏览器扩展在用户点击图标后，仅在白名单 host 上填充用户名和密码。
 
-本仓库当前包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**：解锁、凭据 CRUD、白名单维护、加密保险库导入导出，以及给扩展用的 Native Messaging / 本机回环桥接。浏览器扩展的字段检测和填充仍留给下一阶段。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。
+本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、白名单、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击图标后填充用户名和密码。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。加载步骤见 [`docs/browser-extensions.md`](docs/browser-extensions.md)。
 
 ## 环境
 
@@ -97,9 +97,18 @@ gradlew.bat :desktopApp:prepareNativeHost
 powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 ```
 
-注册路径、请求字段和错误码见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md)。`extension-stub/` 只用于确认 Native Messaging 能 ping 通，不含填充逻辑。
+注册路径、请求字段和错误码见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md)。
 
-扩展也可在 Native Messaging 不可用时，读取 `bridge.json` 后直接 `POST http://127.0.0.1:<port>/v1/rpc`，并带上配对令牌。
+浏览器扩展目录：
+
+- Chrome / Edge：`extensions/chromium/`
+- Firefox：`extensions/firefox/`
+
+在 Edge 中加载：打开 `edge://extensions`，启用开发人员模式，选择 **加载解压缩的扩展**，指向 `extensions/chromium`。完整步骤见 [`docs/browser-extensions.md`](docs/browser-extensions.md)。
+
+默认扩展 ID 未改：Chrome / Edge `gnknchkoacddibpoppnalfhlbnlbhaon`，Firefox `intranetpass@mmsuo`。
+
+`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走同一宿主。扩展本身不读 `bridge.json`；桌面未注册宿主时无法取凭据。回环接口仍由 Native Messaging 宿主在本机转发。
 
 ## 模块与包结构
 
@@ -117,7 +126,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 | `shared/.../ui/importexport` | 加密备份与明文 JSON |
 | `desktopApp/.../ipc` | 启动回环桥接，并提供 Native Messaging 宿主入口 |
 | `scripts/` | 当前用户级 Native Messaging 注册 / 卸载脚本 |
-| `extension-stub/` | 下一阶段扩展可复用的清单 ID 与 ping stub |
+| `extensions/chromium/` | Chrome / Edge Manifest V3 填充扩展 |
+| `extensions/firefox/` | Firefox 填充扩展 |
+| `extension-stub/` | 仅 ping 宿主的清单 ID stub |
 
 ## 本阶段行为
 
@@ -126,6 +137,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 - 锁定或关闭窗口后，再次用同一主密码解锁可恢复数据。
 - 导入导出已接通。
 - 桌面应用运行时启动回环桥接；浏览器注册 Native Messaging 宿主后，可由宿主转发 ping、白名单检查和凭据查询。
+- 点击 Chrome / Edge / Firefox 扩展图标后，仅在已解锁且 host 在白名单时填充用户名和密码。页面加载不会填充。
 
 ## 验证建议
 
@@ -140,8 +152,8 @@ INTRANETPASS_DATA_DIR=/tmp/intranet-pass-verify ./gradlew :desktopApp:run
 4. 导出加密备份，清空或换目录后解锁并导入，确认凭据恢复。
 5. 导出明文 JSON，确认文件标明明文且包含密码；再导入应写回加密保险库。
 6. 启动桌面应用后确认数据目录出现 `bridge.json`，底栏显示回环端口。锁定保险库后，凭据查询应失败。
+7. 按 [`docs/browser-extensions.md`](docs/browser-extensions.md) 加载扩展。白名单登录页点击图标后应填入用户名和密码；锁定或非白名单时应提示且不填充。
 
 ## 后续
 
-1. Chrome / Edge MV3 与 Firefox 扩展：点击图标后填充用户名和密码。
-2. 安装包与各浏览器加载说明。
+1. 安装包与各浏览器加载说明的打包交付。

@@ -61,10 +61,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 
 默认允许的扩展 ID：
 
-- Chrome / Edge 未打包 stub：`gnknchkoacddibpoppnalfhlbnlbhaon`（来自 `extension-stub/manifest.json` 的 `key`）
+- Chrome / Edge 未打包扩展：`gnknchkoacddibpoppnalfhlbnlbhaon`（来自 `extensions/chromium/manifest.json` 的 `key`，与 `extension-stub/` 相同）
 - Firefox：`intranetpass@mmsuo`
 
-正式扩展 ID 确定后，设置 `CHROME_EXTENSION_ID` / `FIREFOX_EXTENSION_ID` 再重新注册。
+若浏览器显示了不同 ID，设置 `CHROME_EXTENSION_ID` / `FIREFOX_EXTENSION_ID` 再重新注册。
 
 Chrome / Edge 查找位置：
 
@@ -84,6 +84,13 @@ Firefox：
 
 清单里的 `path` 必须指向可执行包装脚本。Linux / macOS 要求绝对路径。
 
-## 开发 stub
+## 扩展
 
-`extension-stub/` 只演示 `sendNativeMessage` ping，不含填充逻辑。下一阶段扩展应继续使用同一宿主名和协议。
+正式填充扩展：
+
+- Chrome / Edge：加载 `extensions/chromium/`
+- Firefox：加载 `extensions/firefox/manifest.json`
+
+二者都只在工具栏点击后调用 `getStatus`、`checkWhitelist`、`lookupCredentials`。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
+
+`extension-stub/` 仍只演示 `sendNativeMessage` ping，不含填充逻辑。

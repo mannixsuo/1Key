@@ -17,7 +17,8 @@
     "Vault must be unlocked before lookupCredentials returns secrets.",
     "Host matching is exact after normalization. Subdomain wildcards are rejected.",
     "Non-whitelist hosts receive allowed=false and an empty credentials array.",
-    "No network calls. Secrets stay on the local machine."
+    "No network calls. Secrets stay on the local machine.",
+    "Browser extensions request credentials only after the user clicks the toolbar icon."
   ],
   "requests": [
     {
