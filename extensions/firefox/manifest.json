@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "内网密码填充",
   "version": "0.2.0",
-  "description": "点击图标后，在白名单内网站点填充用户名和密码。凭据只向本机桌面应用查询。",
+  "description": "点击图标后，按当前站点 host 匹配凭据并填充用户名和密码。凭据只向本机桌面应用查询。",
   "permissions": ["nativeMessaging", "activeTab", "scripting"],
   "background": {
     "scripts": ["background.js"]

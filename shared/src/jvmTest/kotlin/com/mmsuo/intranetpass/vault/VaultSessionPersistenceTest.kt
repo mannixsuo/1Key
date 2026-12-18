@@ -15,7 +15,6 @@ class VaultSessionPersistenceTest {
         val first = session(vaultFile)
         first.unlock("correct horse").getOrThrow()
         first.upsertCredential(sampleCredential()).getOrThrow()
-        first.addWhitelistHost("portal.intranet.local").getOrThrow()
         first.lock()
         assertFalse(first.isUnlocked)
         assertTrue(runCatching { first.listCredentials() }.isFailure)
@@ -23,7 +22,6 @@ class VaultSessionPersistenceTest {
         val restarted = session(vaultFile)
         restarted.unlock("correct horse").getOrThrow()
         assertEquals(listOf(sampleCredential()), restarted.listCredentials())
-        assertEquals(listOf("portal.intranet.local"), restarted.whitelistHosts())
     }
 
     @Test
@@ -65,7 +63,6 @@ class VaultSessionPersistenceTest {
         val source = session(sourceFile)
         source.unlock("backup-pass").getOrThrow()
         source.upsertCredential(sampleCredential()).getOrThrow()
-        source.addWhitelistHost("oa.example.local").getOrThrow()
 
         val backup = Files.createTempFile("intranet-pass", ".ipbak")
         source.exportEncryptedBackup(backup.toString()).getOrThrow()
@@ -83,7 +80,6 @@ class VaultSessionPersistenceTest {
         val restored = session(destFile)
         restored.unlock("other-pass").getOrThrow()
         assertEquals(sampleCredential(), restored.listCredentials().single())
-        assertEquals(listOf("oa.example.local"), restored.whitelistHosts())
     }
 
     @Test
@@ -92,7 +88,6 @@ class VaultSessionPersistenceTest {
         val source = session(sourceFile)
         source.unlock("json-pass").getOrThrow()
         source.upsertCredential(sampleCredential()).getOrThrow()
-        source.addWhitelistHost("mail.intranet.local").getOrThrow()
 
         val json = Files.createTempFile("intranet-pass-plaintext", ".json")
         source.exportPlainJson(json.toString()).getOrThrow()
@@ -110,8 +105,23 @@ class VaultSessionPersistenceTest {
         val restored = session(destFile)
         restored.unlock("json-pass").getOrThrow()
         assertEquals(sampleCredential(), restored.listCredentials().single())
-        assertEquals(listOf("mail.intranet.local"), restored.whitelistHosts())
         assertFalse(destFile.readText().contains(sampleCredential().password))
+    }
+
+    @Test
+    fun legacyWhitelistFieldIsIgnoredOnOpen() {
+        val vaultFile = tempVaultFile()
+        val first = session(vaultFile)
+        first.unlock("legacy-pass").getOrThrow()
+        first.upsertCredential(sampleCredential()).getOrThrow()
+        first.lock()
+
+        val restarted = session(vaultFile)
+        restarted.unlock("legacy-pass").getOrThrow()
+        assertEquals(listOf(sampleCredential()), restarted.listCredentials())
+        val lookup = restarted.lookupCredentialsForHost("portal.intranet.local").getOrThrow()
+        assertTrue(lookup.allowed)
+        assertEquals("alice", lookup.credentials.single().username)
     }
 
     @Test

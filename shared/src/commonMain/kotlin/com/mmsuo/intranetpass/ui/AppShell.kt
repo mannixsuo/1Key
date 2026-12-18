@@ -1,6 +1,5 @@
 package com.mmsuo.intranetpass.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,6 @@ import com.mmsuo.intranetpass.ui.credentials.CredentialsScreen
 import com.mmsuo.intranetpass.ui.extensions.ExtensionsScreen
 import com.mmsuo.intranetpass.ui.importexport.ImportExportScreen
 import com.mmsuo.intranetpass.ui.unlock.UnlockScreen
-import com.mmsuo.intranetpass.ui.whitelist.WhitelistScreen
 import com.mmsuo.intranetpass.vault.VaultSession
 
 @Composable
@@ -101,7 +99,6 @@ fun AppShell(
                             Text(
                                 text = when (item) {
                                     AppScreen.Credentials -> "凭据"
-                                    AppScreen.Whitelist -> "名单"
                                     AppScreen.ImportExport -> "备份"
                                     AppScreen.Extensions -> "扩展"
                                 },
@@ -123,17 +120,6 @@ fun AppShell(
                         },
                         onDelete = {
                             session.deleteCredential(it).also { bump() }
-                        },
-                    )
-                    AppScreen.Whitelist -> WhitelistScreen(
-                        hosts = session.whitelistHosts(),
-                        revision = revision,
-                        onAdd = { host ->
-                            session.addWhitelistHost(host).also { bump() }
-                        },
-                        onRemove = {
-                            session.removeWhitelistHost(it)
-                            bump()
                         },
                     )
                     AppScreen.ImportExport -> ImportExportScreen(

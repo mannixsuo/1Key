@@ -1,6 +1,6 @@
 # 浏览器扩展（Chrome / Edge / Firefox）
 
-扩展是薄客户端：用户点击工具栏图标后，才向本机桌面应用查询解锁状态、白名单和当前 host 的凭据，然后只填充用户名和密码框。页面加载时不会注入脚本，也不会自动填充。
+扩展是薄客户端：用户点击工具栏图标后，才向本机桌面应用查询解锁状态和当前 host 的凭据，然后只填充用户名和密码框。页面加载时不会注入脚本，也不会自动填充。
 
 宿主名、请求字段和错误码仍以 [`ipc-bridge.md`](ipc-bridge.md) 与 [`../ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json) 为准。扩展通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 访问桌面回环桥接，不把密码发到外网。
 
@@ -50,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 3. 点击 **加载解压缩的扩展**。
 4. 选择 `extensions/chromium` 目录（含 `manifest.json` 的那一层）。安装包内也有这份目录。
 5. 把扩展固定到工具栏。打开 `edge://extensions` 可查看扩展 ID，应与 `gnknchkoacddibpoppnalfhlbnlbhaon` 一致。
-6. 先启动并解锁桌面应用，再打开白名单内网登录页，点击扩展图标。
+6. 先启动并解锁桌面应用，再打开已保存凭据的内网登录页，点击扩展图标。
 
 企业策略若禁用开发人员模式或未打包扩展，需要管理员允许后才能加载。
 
@@ -77,10 +77,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 
 1. 读取当前标签页 `location.host`（仅 `http` / `https`）。
 2. `getStatus`：桌面未运行或保险库锁定时给出说明，不填充。
-3. `checkWhitelist`：非白名单 host 给出说明，不填充。
-4. `lookupCredentials`：取回该 host 的用户名和密码。
-5. 仅一条凭据时立即填入检测到的用户名框和密码框；多条时先在弹出页选择账号。
+3. `lookupCredentials`：取回与该 host 精确匹配的用户名和密码。
+4. 仅一条凭据时立即填入检测到的用户名框和密码框；多条时先在弹出页选择账号。
 
 字段检测：可见的 `input[type=password]`，再按 `autocomplete`、`type=email`、name/id/label 中的用户名线索，以及密码框前方最近的文本框，寻找用户名框。不提交表单，不填验证码、一次性密码或其他字段。
 
-锁定、未运行、非白名单、无凭据、找不到密码框时，弹出页会显示原因，页面字段保持原样。
+锁定、未运行、无匹配凭据、找不到密码框时，弹出页会显示原因，页面字段保持原样。

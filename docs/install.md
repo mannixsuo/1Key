@@ -1,6 +1,6 @@
 # 安装与日常使用
 
-本文说明如何安装桌面应用、注册浏览器宿主、加载 Chrome / Edge / Firefox 扩展，以及在白名单站点上点击图标填充用户名和密码。开发者从源码运行时，步骤相同，只是桌面应用和宿主来自 Gradle，而不是安装包。
+本文说明如何安装桌面应用、注册浏览器宿主、加载 Chrome / Edge / Firefox 扩展，以及在已保存凭据的站点上点击图标填充用户名和密码。开发者从源码运行时，步骤相同，只是桌面应用和宿主来自 Gradle，而不是安装包。
 
 协议细节见 [`ipc-bridge.md`](ipc-bridge.md)。扩展行为见 [`browser-extensions.md`](browser-extensions.md)。
 
@@ -197,20 +197,18 @@ powershell -ExecutionPolicy Bypass -File .\unregister-native-host.ps1
 
 临时加载在 Firefox 重启后会消失，需要重新载入。
 
-## 解锁、白名单和填充
+## 解锁、凭据和填充
 
 1. 启动桌面应用，输入主密码解锁。空主密码需再次确认。
-2. 打开 **白名单**，添加登录页的精确 host，例如 `portal.intranet.local`。不要写协议、路径或通配符。`app.portal.intranet.local` 不会命中 `portal.intranet.local`。
-3. 打开 **凭据**，保存该 host 的用户名和密码。
-4. 在浏览器打开该内网登录页。页面加载时不会自动填充。
-5. 点击工具栏上的扩展图标。
-6. 仅当保险库已解锁、host 在白名单、并且页面上能找到密码框时，才会填入用户名和密码。多条凭据时先在弹出页选择账号。
+2. 打开 **凭据**，保存登录页的精确 host（例如 `portal.intranet.local`）及用户名和密码。不要写协议、路径或通配符。`app.portal.intranet.local` 不会命中 `portal.intranet.local`。
+3. 在浏览器打开该内网登录页。页面加载时不会自动填充。
+4. 点击工具栏上的扩展图标。
+5. 仅当保险库已解锁、当前 host 有匹配凭据、并且页面上能找到密码框时，才会填入用户名和密码。多条凭据时先在弹出页选择账号。
 
 下列情况不会填充，弹出页会说明原因：
 
 - 桌面应用未运行
 - 保险库已锁定
-- 当前 host 不在白名单
 - 没有该 host 的凭据
 - 页面上找不到密码框
 

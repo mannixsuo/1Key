@@ -1,8 +1,8 @@
 # 内网密码填充
 
-面向内网站点的本地密码管理器。桌面端保管保险库和白名单；浏览器扩展在用户点击图标后，仅在白名单 host 上填充用户名和密码。
+面向内网站点的本地密码管理器。桌面端保管加密保险库；浏览器扩展在用户点击图标后，按当前页 host 与凭据站点精确匹配后填充用户名和密码。
 
-本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、白名单、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击图标后填充用户名和密码。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。安装、注册宿主和加载扩展见 [`docs/install.md`](docs/install.md)。
+本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击图标后填充用户名和密码。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。安装、注册宿主和加载扩展见 [`docs/install.md`](docs/install.md)。
 
 ## 环境
 
@@ -54,7 +54,7 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 
 ## 保险库文件
 
-解锁后凭据和白名单写入本机应用数据目录中的 `vault.ipvault`：
+解锁后凭据写入本机应用数据目录中的 `vault.ipvault`：
 
 | 系统 | 默认路径 |
 | --- | --- |
@@ -64,7 +64,7 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 
 可用环境变量 `INTRANETPASS_DATA_DIR` 覆盖目录，便于测试。同一目录在桌面应用运行期间还会写入配对文件 `bridge.json`。
 
-文件是 JSON 信封：明文只含格式、KDF 参数和盐；凭据与白名单在 AES-256-GCM 密文中。每次写入使用新的 12 字节 nonce。
+文件是 JSON 信封：明文只含格式、KDF 参数和盐；凭据在 AES-256-GCM 密文中。每次写入使用新的 12 字节 nonce。
 
 ## 密钥派生
 
@@ -74,13 +74,13 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 ## 导入 / 导出
 
 - **加密备份**（`.ipbak`）：与保险库相同的 AES-GCM 信封。解锁后可导出；导入时先尝试当前主密码，失败后再询问备份主密码。导入成功后用当前保险库主密码写回本机文件。
-- **明文 JSON**：仅解锁后可选。文件带 `plaintext: true` 和中文警告，包含全部密码。导入会替换当前凭据和白名单。
+- **明文 JSON**：仅解锁后可选。文件带 `plaintext: true` 和中文警告，包含全部密码。导入会替换当前凭据。
 
-## 白名单与扩展桥接
+## Host 匹配与扩展桥接
 
-- 白名单只保存规范化后的精确 host。`portal.intranet.local` 不会匹配 `app.portal.intranet.local`。通配符会被拒绝。
+- 凭据按规范化后的精确 host 匹配当前页。`portal.intranet.local` 不会匹配 `app.portal.intranet.local`。通配符无效。
 - 桌面应用启动后在 `127.0.0.1` 打开回环 RPC，并把端口与配对令牌写入 `bridge.json`。
-- 浏览器通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 查询解锁状态、白名单，并在白名单 host 上取回用户名和密码。
+- 浏览器通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 查询解锁状态，并按当前 host 取回匹配的用户名和密码。
 - 保险库锁定时，凭据查询返回 `LOCKED`，响应中不含密码。桥接不访问外网。
 
 安装包注册使用打包后的宿主，而不是 Gradle 类路径包装脚本。Linux 宿主是 `bin/intranetpass-nmh`，Windows 是 `intranetpass-nmh.bat`。任选：
@@ -113,15 +113,14 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 
 | 路径 | 用途 |
 | --- | --- |
-| `shared/` | 共享 KMP 模块：领域模型、加密、保险库、白名单、IPC 协议与 Compose UI |
+| `shared/` | 共享 KMP 模块：领域模型、加密、保险库、IPC 协议与 Compose UI |
 | `desktopApp/` | 桌面入口、窗口、Native Messaging 宿主入口、打包配置 |
 | `shared/.../vault` | 保险库会话、落盘存储与凭据模型 |
 | `shared/.../crypto` | Argon2id + AES-GCM |
-| `shared/.../whitelist` | 域名白名单与 host 规范化 |
+| `shared/.../whitelist` | host 规范化（精确匹配，无通配） |
 | `shared/.../ipc` | 桥接协议、请求处理、回环服务与 Native Messaging 帧 |
 | `shared/.../ui/unlock` | 解锁界面，支持空主密码并给出风险确认 |
 | `shared/.../ui/credentials` | 凭据列表与增删改 |
-| `shared/.../ui/whitelist` | 白名单维护 |
 | `shared/.../ui/importexport` | 加密备份与明文 JSON |
 | `desktopApp/.../ipc` | 启动回环桥接，并提供 Native Messaging 宿主入口 |
 | `scripts/` | 当前用户级 Native Messaging 注册 / 卸载脚本，安装包会复制一份 |
@@ -133,12 +132,12 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 ## 本阶段行为
 
 - 启动后先解锁；没有保险库时，首次解锁会创建文件。主密码可为空，空密码需二次确认。
-- 解锁后可增删改凭据和白名单，写入加密保险库。
+- 解锁后可增删改凭据，写入加密保险库。
 - 锁定或关闭窗口后，再次用同一主密码解锁可恢复数据。
 - 导入导出已接通。
-- 桌面应用运行时启动回环桥接；浏览器注册 Native Messaging 宿主后，可由宿主转发 ping、白名单检查和凭据查询。
+- 桌面应用运行时启动回环桥接；浏览器注册 Native Messaging 宿主后，可由宿主转发 ping 和凭据查询。
 - 安装包内的宿主使用自带运行时。应用 **扩展** 页、安装目录脚本和应用启动参数都可以为当前用户注册。
-- 点击 Chrome / Edge / Firefox 扩展图标后，仅在已解锁且 host 在白名单时填充用户名和密码。页面加载不会填充。
+- 点击 Chrome / Edge / Firefox 扩展图标后，仅在已解锁且当前 host 有匹配凭据时填充用户名和密码。页面加载不会填充。
 
 ## 验证建议
 
@@ -153,4 +152,4 @@ INTRANETPASS_DATA_DIR=/tmp/intranet-pass-verify ./gradlew :desktopApp:run
 4. 导出加密备份，清空或换目录后解锁并导入，确认凭据恢复。
 5. 导出明文 JSON，确认文件标明明文且包含密码；再导入应写回加密保险库。
 6. 启动桌面应用后确认数据目录出现 `bridge.json`，底栏显示回环端口。锁定保险库后，凭据查询应失败。
-7. 按 [`docs/install.md`](docs/install.md) 安装、注册宿主并加载扩展。白名单登录页点击图标后应填入用户名和密码；锁定或非白名单时应提示且不填充。
+7. 按 [`docs/install.md`](docs/install.md) 安装、注册宿主并加载扩展。已保存凭据的登录页点击图标后应填入用户名和密码；锁定或无匹配凭据时应提示且不填充。

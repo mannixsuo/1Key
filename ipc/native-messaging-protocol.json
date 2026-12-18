@@ -15,8 +15,8 @@
   },
   "rules": [
     "Vault must be unlocked before lookupCredentials returns secrets.",
-    "Host matching is exact after normalization. Subdomain wildcards are rejected.",
-    "Non-whitelist hosts receive allowed=false and an empty credentials array.",
+    "Host matching is exact after normalization against stored credential sites. Subdomain wildcards are rejected.",
+    "Hosts with no matching credentials receive allowed=true and an empty credentials array.",
     "No network calls. Secrets stay on the local machine.",
     "Browser extensions request credentials only after the user clicks the toolbar icon."
   ],
@@ -32,22 +32,15 @@
       "purpose": "Same as ping, with type=status in the response."
     },
     {
-      "type": "checkWhitelist",
-      "requestId": "string",
-      "host": "location.host or URL",
-      "purpose": "Exact-host whitelist check after normalization."
-    },
-    {
       "type": "lookupCredentials",
       "requestId": "string",
       "host": "location.host or URL",
-      "purpose": "Return username/password pairs for a whitelisted host."
+      "purpose": "Return username/password pairs whose stored site/host matches the page host after normalization."
     }
   ],
   "responses": {
-    "pong": ["requestId", "unlocked", "appRunning", "whitelistCount"],
-    "status": ["requestId", "unlocked", "appRunning", "whitelistCount"],
-    "whitelistCheck": ["requestId", "unlocked", "allowed", "host", "normalizedHost"],
+    "pong": ["requestId", "unlocked", "appRunning"],
+    "status": ["requestId", "unlocked", "appRunning"],
     "credentials": ["requestId", "unlocked", "allowed", "host", "normalizedHost", "credentials[]"],
     "error": ["requestId", "code", "message", "unlocked", "appRunning"]
   },

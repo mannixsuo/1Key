@@ -144,7 +144,7 @@ fun ImportExportScreen(
         AlertDialog(
             onDismissRequest = { confirmPlainImport = false },
             title = { Text("导入明文 JSON？") },
-            text = { Text("导入会用文件中的凭据和白名单替换当前保险库内容。") },
+            text = { Text("导入会用文件中的凭据替换当前保险库内容。") },
             confirmButton = {
                 TextButton(
                     onClick = {

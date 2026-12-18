@@ -6,7 +6,7 @@ import com.mmsuo.intranetpass.whitelist.HostMatcher
 /**
  * Maps extension requests onto the unlocked vault session.
  * Credential payloads are returned only when the vault is unlocked and the
- * normalized host is an exact whitelist match.
+ * normalized page host exactly matches a stored credential site/host.
  */
 class BridgeRpcHandler(
     private val session: VaultSession,
@@ -19,7 +19,6 @@ class BridgeRpcHandler(
         return try {
             when (request.type) {
                 BridgeProtocol.TYPE_PING, BridgeProtocol.TYPE_GET_STATUS -> status(request)
-                BridgeProtocol.TYPE_CHECK_WHITELIST -> checkWhitelist(request)
                 BridgeProtocol.TYPE_LOOKUP_CREDENTIALS -> lookupCredentials(request)
                 else -> error(requestId, BridgeProtocol.CODE_INVALID_REQUEST, "Unknown request type: ${request.type}")
             }
@@ -47,36 +46,6 @@ class BridgeRpcHandler(
             requestId = request.requestId,
             unlocked = unlocked,
             appRunning = true,
-            whitelistCount = if (unlocked) session.whitelistHosts().size else 0,
-        )
-    }
-
-    private fun checkWhitelist(request: BridgeRequest): BridgeResponse {
-        val rawHost = request.host
-        if (rawHost.isNullOrBlank()) {
-            return error(request.requestId, BridgeProtocol.CODE_INVALID_HOST, "host is required")
-        }
-        val normalized = HostMatcher.normalize(rawHost)
-        if (!session.isUnlocked) {
-            return BridgeResponse(
-                type = BridgeProtocol.TYPE_WHITELIST_CHECK,
-                requestId = request.requestId,
-                unlocked = false,
-                appRunning = true,
-                allowed = false,
-                host = rawHost,
-                normalizedHost = normalized,
-            )
-        }
-        val allowed = normalized != null && session.isHostWhitelisted(normalized)
-        return BridgeResponse(
-            type = BridgeProtocol.TYPE_WHITELIST_CHECK,
-            requestId = request.requestId,
-            unlocked = true,
-            appRunning = true,
-            allowed = allowed,
-            host = rawHost,
-            normalizedHost = normalized,
         )
     }
 

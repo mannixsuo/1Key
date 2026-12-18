@@ -1,8 +1,8 @@
 package com.mmsuo.intranetpass.vault
 
 /**
- * Result of a whitelist-gated credential lookup for one host.
- * [credentials] is empty when [allowed] is false.
+ * Result of a host-matched credential lookup.
+ * [allowed] is true when [host] normalized successfully; [credentials] may still be empty.
  */
 data class HostCredentialLookup(
     val host: String,

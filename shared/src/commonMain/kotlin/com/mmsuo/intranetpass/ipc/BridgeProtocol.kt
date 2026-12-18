@@ -17,12 +17,10 @@ object BridgeProtocol {
 
     const val TYPE_PING = "ping"
     const val TYPE_GET_STATUS = "getStatus"
-    const val TYPE_CHECK_WHITELIST = "checkWhitelist"
     const val TYPE_LOOKUP_CREDENTIALS = "lookupCredentials"
 
     const val TYPE_PONG = "pong"
     const val TYPE_STATUS = "status"
-    const val TYPE_WHITELIST_CHECK = "whitelistCheck"
     const val TYPE_CREDENTIALS = "credentials"
     const val TYPE_ERROR = "error"
 
@@ -61,7 +59,6 @@ data class BridgeResponse(
     val allowed: Boolean? = null,
     val host: String? = null,
     val normalizedHost: String? = null,
-    val whitelistCount: Int? = null,
     val credentials: List<BridgeCredential>? = null,
     val code: String? = null,
     val message: String? = null,
