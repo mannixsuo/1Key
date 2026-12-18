@@ -9,13 +9,15 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
 import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
+import kotlin.io.path.name
 import kotlin.io.path.writeText
 
 /**
  * Current-user Native Messaging registration that points browsers at the
  * **desktop app binary** (Windows) or a thin trampoline that re-execs it with
  * [--native-messaging] (Linux / macOS — Chromium cannot pass argv in the
- * manifest). Gradle [prepareNativeHost] wrappers exist only for development.
+ * manifest). Gradle [prepareNativeHost] wrappers exist only for development;
+ * auto-register can also write a stable JVM trampoline under the app data dir.
  */
 object NativeHostRegistrar {
     const val DEFAULT_CHROME_EXTENSION_ID = "gnknchkoacddibpoppnalfhlbnlbhaon"
@@ -24,13 +26,21 @@ object NativeHostRegistrar {
     const val APP_FILE_WINDOWS = "IntranetPasswordAutofill.exe"
     /** Unix trampoline: `exec` of [APP_FILE_UNIX] with [NativeMessagingLaunch.FLAG]. */
     const val HOST_TRAMPOLINE_UNIX = "intranetpass-nmh"
-    /** Dev-only Windows wrapper under `desktopApp/build/native-host/`. */
+    /** Dev-only Windows wrapper under `desktopApp/build/native-host/` or app data. */
     const val HOST_TRAMPOLINE_WINDOWS_DEV = "intranetpass-nmh.bat"
+    const val DESKTOP_MAIN_CLASS = "com.mmsuo.intranetpass.desktop.MainKt"
+    const val CLASSPATH_FILE = "classpath.txt"
     @Deprecated("Use HOST_TRAMPOLINE_UNIX", ReplaceWith("HOST_TRAMPOLINE_UNIX"))
     const val HOST_FILE_UNIX = HOST_TRAMPOLINE_UNIX
     @Deprecated("Use HOST_TRAMPOLINE_WINDOWS_DEV", ReplaceWith("HOST_TRAMPOLINE_WINDOWS_DEV"))
     const val HOST_FILE_WINDOWS = HOST_TRAMPOLINE_WINDOWS_DEV
     const val NATIVE_HOST_ENV = "INTRANETPASS_NATIVE_HOST"
+
+    /** Shown when no packaged exe and no JVM trampoline can be created. */
+    const val HOST_NOT_FOUND_MESSAGE =
+        "未能解析 Native Messaging 入口：未找到 $APP_FILE_WINDOWS / $APP_FILE_UNIX，" +
+            "且无法为当前 JVM 生成开发跳板（缺少可用的 java.class.path）。" +
+            "请启动已安装的桌面应用，或开发环境运行 :desktopApp:prepareNativeHost 后设置 $NATIVE_HOST_ENV。"
 
     data class Status(
         val hostPath: String?,
@@ -51,12 +61,13 @@ object NativeHostRegistrar {
         userHome: String = System.getProperty("user.home").orEmpty(),
         userDir: String = System.getProperty("user.dir").orEmpty(),
         appPath: String? = System.getProperty("jpackage.app-path"),
+        processCommand: Path? = currentProcessCommand(),
         runCommand: (List<String>) -> Int = ::runProcess,
     ): Status {
-        val host = locateHost(osName, env, userHome, userDir, appPath)
+        val host = locateHost(osName, env, userHome, userDir, appPath, processCommand)
         val registered = isRegistered(osName, userHome, env, runCommand)
         val detail = when {
-            host == null -> "未找到桌面应用可执行文件。请先安装或启动桌面应用；开发环境可运行 prepareNativeHost。"
+            host == null -> HOST_NOT_FOUND_MESSAGE
             registered -> "已注册 ${BridgeProtocol.HOST_NAME}，指向桌面应用：$host"
             else -> "已找到桌面应用 $host，尚未为当前用户注册。"
         }
@@ -69,14 +80,18 @@ object NativeHostRegistrar {
         userHome: String = System.getProperty("user.home").orEmpty(),
         userDir: String = System.getProperty("user.dir").orEmpty(),
         appPath: String? = System.getProperty("jpackage.app-path"),
+        processCommand: Path? = currentProcessCommand(),
+        javaHome: String? = System.getProperty("java.home"),
+        classPath: String? = System.getProperty("java.class.path"),
         chromeExtensionId: String = env("CHROME_EXTENSION_ID")?.takeIf { it.isNotBlank() }
             ?: DEFAULT_CHROME_EXTENSION_ID,
         firefoxExtensionId: String = env("FIREFOX_EXTENSION_ID")?.takeIf { it.isNotBlank() }
             ?: DEFAULT_FIREFOX_EXTENSION_ID,
         runCommand: (List<String>) -> Int = ::runProcess,
     ): Result {
-        val host = locateHost(osName, env, userHome, userDir, appPath)
-            ?: return Result(false, "未找到桌面应用可执行文件（Native Messaging 与桌面应用共用同一入口）。")
+        val host = locateHost(osName, env, userHome, userDir, appPath, processCommand)
+            ?: ensureJvmDevLauncher(osName, env, userHome, javaHome, classPath)
+            ?: return Result(false, HOST_NOT_FOUND_MESSAGE)
         if (!host.exists()) {
             return Result(false, "桌面应用路径不存在：$host")
         }
@@ -130,26 +145,18 @@ object NativeHostRegistrar {
         userHome: String = System.getProperty("user.home").orEmpty(),
         userDir: String = System.getProperty("user.dir").orEmpty(),
         appPath: String? = System.getProperty("jpackage.app-path"),
+        processCommand: Path? = currentProcessCommand(),
     ): Path? {
         env(NATIVE_HOST_ENV)?.takeIf { it.isNotBlank() }?.let { return Path.of(it) }
 
         val windows = osName.lowercase().contains("win")
         val candidates = mutableListOf<Path>()
 
+        resolveFromAppPath(appPath, windows)?.let { return it }
+        resolveFromProcess(processCommand, windows)?.let { return it }
+
         if (!appPath.isNullOrBlank()) {
-            val launcher = Path.of(appPath).toAbsolutePath()
-            if (launcher.isRegularFile()) {
-                if (windows) {
-                    // Windows browsers append the extension origin; register the app exe itself.
-                    return launcher
-                }
-                // Unix: trampoline adds --native-messaging (manifests cannot pass argv).
-                launcher.parent?.resolve(HOST_TRAMPOLINE_UNIX)?.takeIf { it.isRegularFile() }?.let {
-                    return it
-                }
-                return launcher
-            }
-            val launcherDir = launcher.parent
+            val launcherDir = Path.of(appPath).toAbsolutePath().parent
             if (launcherDir != null) {
                 if (windows) {
                     candidates.add(launcherDir.resolve(APP_FILE_WINDOWS))
@@ -161,6 +168,12 @@ object NativeHostRegistrar {
                 }
             }
         }
+
+        // Previously written auto-register JVM trampoline (dev / :desktopApp:run).
+        val dataTrampoline = manifestDir(osName, env, userHome).resolve(
+            if (windows) HOST_TRAMPOLINE_WINDOWS_DEV else HOST_TRAMPOLINE_UNIX,
+        )
+        candidates.add(dataTrampoline)
 
         val cwd = Path.of(userDir.ifBlank { "." }).toAbsolutePath()
         if (windows) {
@@ -208,6 +221,130 @@ object NativeHostRegistrar {
         }
 
         return candidates.firstOrNull { it.isRegularFile() }
+    }
+
+    /**
+     * When running under a plain JVM (`:desktopApp:run` / IDE), write a stable trampoline
+     * that relaunches [DESKTOP_MAIN_CLASS] with [NativeMessagingLaunch.FLAG] so browsers
+     * can invoke the same entry without a packaged exe.
+     */
+    internal fun ensureJvmDevLauncher(
+        osName: String,
+        env: (String) -> String?,
+        userHome: String,
+        javaHome: String?,
+        classPath: String?,
+    ): Path? {
+        val cp = classPath?.takeIf { it.isNotBlank() } ?: return null
+        val home = javaHome?.takeIf { it.isNotBlank() } ?: return null
+        val windows = osName.lowercase().contains("win")
+        val javaBin = Path.of(home, "bin", if (windows) "java.exe" else "java")
+        if (!javaBin.isRegularFile()) return null
+
+        val outDir = manifestDir(osName, env, userHome)
+        Files.createDirectories(outDir)
+        val classpathFile = outDir.resolve(CLASSPATH_FILE)
+        classpathFile.writeText(cp, StandardCharsets.UTF_8)
+
+        return if (windows) {
+            val bat = outDir.resolve(HOST_TRAMPOLINE_WINDOWS_DEV)
+            val javaQuoted = javaBin.toAbsolutePath().normalize().toString()
+            bat.writeText(
+                """
+                @echo off
+                setlocal
+                set DIR=%~dp0
+                set /p CP=<"%DIR%$CLASSPATH_FILE"
+                "$javaQuoted" -cp "%CP%" $DESKTOP_MAIN_CLASS ${NativeMessagingLaunch.FLAG}
+                """.trimIndent() + "\r\n",
+                StandardCharsets.UTF_8,
+            )
+            bat
+        } else {
+            val trampoline = outDir.resolve(HOST_TRAMPOLINE_UNIX)
+            val javaQuoted = javaBin.toAbsolutePath().normalize().toString()
+            trampoline.writeText(
+                """
+                #!/usr/bin/env bash
+                set -euo pipefail
+                DIR="$(cd "$(dirname "${'$'}{BASH_SOURCE[0]}")" && pwd)"
+                exec "$javaQuoted" -cp "$(cat "${'$'}DIR/$CLASSPATH_FILE")" $DESKTOP_MAIN_CLASS ${NativeMessagingLaunch.FLAG}
+                """.trimIndent() + "\n",
+                StandardCharsets.UTF_8,
+            )
+            ensureExecutable(trampoline, osName)
+            trampoline
+        }
+    }
+
+    internal fun currentProcessCommand(): Path? =
+        runCatching {
+            ProcessHandle.current().info().command().orElse(null)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
+        }.getOrNull()
+
+    internal fun resolveFromAppPath(appPath: String?, windows: Boolean): Path? {
+        if (appPath.isNullOrBlank()) return null
+        val launcher = Path.of(appPath).toAbsolutePath()
+        if (!launcher.isRegularFile()) return null
+        if (windows) {
+            // Windows browsers append the extension origin; register the app exe itself.
+            return launcher
+        }
+        launcher.parent?.resolve(HOST_TRAMPOLINE_UNIX)?.takeIf { it.isRegularFile() }?.let {
+            return it
+        }
+        return launcher
+    }
+
+    /**
+     * Packaged Windows: prefer [APP_FILE_WINDOWS] as the current process, or the same
+     * file next to / above the process (jpackage often runs `runtime/bin/java`).
+     */
+    internal fun resolveFromProcess(processCommand: Path?, windows: Boolean): Path? {
+        if (processCommand == null) return null
+        val command = processCommand.toAbsolutePath().normalize()
+        val fileName = command.name
+        if (isJvmLauncherName(fileName)) {
+            return findPackagedAppNear(command, windows)
+        }
+        if (windows) {
+            if (fileName.equals(APP_FILE_WINDOWS, ignoreCase = true) && command.isRegularFile()) {
+                return command
+            }
+            return findPackagedAppNear(command, windows = true)
+        }
+        if (fileName == APP_FILE_UNIX && command.isRegularFile()) {
+            command.parent?.resolve(HOST_TRAMPOLINE_UNIX)?.takeIf { it.isRegularFile() }?.let {
+                return it
+            }
+            return command
+        }
+        if (fileName == HOST_TRAMPOLINE_UNIX && command.isRegularFile()) {
+            return command
+        }
+        return findPackagedAppNear(command, windows = false)
+    }
+
+    internal fun findPackagedAppNear(start: Path, windows: Boolean): Path? {
+        var dir: Path? = if (start.isRegularFile()) start.parent else start
+        repeat(5) {
+            val current = dir ?: return null
+            if (windows) {
+                current.resolve(APP_FILE_WINDOWS).takeIf { it.isRegularFile() }?.let { return it }
+            } else {
+                current.resolve(HOST_TRAMPOLINE_UNIX).takeIf { it.isRegularFile() }?.let { return it }
+                current.resolve("bin").resolve(HOST_TRAMPOLINE_UNIX).takeIf { it.isRegularFile() }?.let { return it }
+                current.resolve(APP_FILE_UNIX).takeIf { it.isRegularFile() }?.let { return it }
+                current.resolve("bin").resolve(APP_FILE_UNIX).takeIf { it.isRegularFile() }?.let { return it }
+            }
+            dir = current.parent
+        }
+        return null
+    }
+
+    internal fun isJvmLauncherName(fileName: String): Boolean {
+        val lower = fileName.lowercase()
+        return lower == "java" || lower == "java.exe" || lower == "javaw" || lower == "javaw.exe"
     }
 
     internal fun chromeManifestJson(hostPath: Path, extensionId: String, osName: String): String {
