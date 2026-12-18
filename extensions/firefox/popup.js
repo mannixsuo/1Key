@@ -9,11 +9,13 @@ const VAULT_LOCKED_MSG = "保险库已锁定。请先在桌面应用中解锁，
 
 const hostEl = document.getElementById("host");
 const statusEl = document.getElementById("status");
+const toastEl = document.getElementById("toast");
 const accountsEl = document.getElementById("accounts");
 const retryEl = document.getElementById("retry");
 
 let currentTab = null;
 let lastCredential = null;
+let toastTimer = 0;
 
 function nextId() {
   return `ext-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -22,6 +24,56 @@ function nextId() {
 function setStatus(message, kind) {
   statusEl.textContent = message;
   statusEl.className = `status${kind ? ` ${kind}` : ""}`;
+}
+
+function showToast(message, kind) {
+  if (!toastEl) return;
+  toastEl.hidden = false;
+  toastEl.textContent = message;
+  toastEl.className = `toast${kind === "error" ? " error" : ""}`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+    toastEl.textContent = "";
+    toastTimer = 0;
+  }, 1600);
+}
+
+async function copyText(text) {
+  const value = text == null ? "" : String(text);
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch (_error) {
+      // Fall through to execCommand for older hosts / denied clipboard.
+    }
+  }
+  const area = document.createElement("textarea");
+  area.value = value;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  document.body.appendChild(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  if (!ok) throw new Error("copy-failed");
+}
+
+async function copyCredentialField(credential, field) {
+  const isUser = field === "username";
+  const value = isUser ? credential.username : credential.password;
+  if (value == null || String(value) === "") {
+    showToast(isUser ? "没有可复制的账号。" : "没有可复制的密码。", "error");
+    return;
+  }
+  try {
+    await copyText(value);
+    showToast(isUser ? "已复制账号" : "已复制密码");
+  } catch (_error) {
+    showToast("复制失败，请手动选择。", "error");
+  }
 }
 
 /**
@@ -128,8 +180,11 @@ function renderAccounts(credentials) {
   }
   credentials.forEach((credential) => {
     const item = document.createElement("li");
+    item.className = "account";
+
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "fill";
     const title = document.createElement("span");
     title.className = "title";
     title.textContent = credential.title || credential.host || "已保存账号";
@@ -140,10 +195,32 @@ function renderAccounts(credentials) {
     button.addEventListener("click", () => {
       fillSelected(credential);
     });
-    item.append(button);
+
+    const actions = document.createElement("div");
+    actions.className = "copy-actions";
+    const copyUser = document.createElement("button");
+    copyUser.type = "button";
+    copyUser.textContent = "复制账号";
+    copyUser.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      copyCredentialField(credential, "username");
+    });
+    const copyPass = document.createElement("button");
+    copyPass.type = "button";
+    copyPass.textContent = "复制密码";
+    copyPass.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      copyCredentialField(credential, "password");
+    });
+    actions.append(copyUser, copyPass);
+
+    item.append(button, actions);
     accountsEl.append(item);
   });
-  accountsEl.hidden = credentials.length < 2;
+  // Keep the list visible even for a single match so copy actions stay available.
+  accountsEl.hidden = false;
 }
 
 function describeFill(result) {
