@@ -22,8 +22,17 @@ import com.mmsuo.intranetpass.vault.VaultSession
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    // Must run before Compose/AWT so Windows tray PopupMenu can render Chinese.
+    // Best-effort AWT fontconfig patch (helps some AWT paths / tooltips). Windows tray
+    // menus use Swing JPopupMenu — Compose Tray's AWT PopupMenu still shows □ for CJK.
     WindowsAwtChineseFontConfig.install()
+    if (WindowsAwtChineseFontConfig.isWindows()) {
+        // Before Compose starts: system L&F so Swing tray menu matches Windows chrome.
+        runCatching {
+            javax.swing.UIManager.setLookAndFeel(
+                javax.swing.UIManager.getSystemLookAndFeelClassName(),
+            )
+        }
+    }
 
     if (args.contains("--register-native-host")) {
         val result = NativeHostRegistrar.register()
@@ -111,32 +120,51 @@ fun main(args: Array<String>) {
             }
 
             if (hideToTray) {
-                Tray(
-                    icon = trayIcon,
-                    tooltip = trayTooltip(),
-                    onAction = { windowVisible = true },
-                    menu = {
-                        Item(
-                            text = "打开主窗口",
-                            onClick = { windowVisible = true },
-                        )
-                        if (unlocked) {
-                            Item(
-                                text = "锁定保险库",
-                                onClick = {
-                                    session.lock()
-                                    unlocked = false
-                                    windowVisible = true
-                                },
-                            )
-                        }
-                        Separator()
-                        Item(
-                            text = "退出",
-                            onClick = ::exitApplication,
-                        )
-                    },
-                )
+                val tooltip = trayTooltip()
+                val showWindow = { windowVisible = true }
+                if (WindowsAwtChineseFontConfig.isWindows()) {
+                    // AWT PopupMenu (Compose Tray) cannot reliably render Chinese on Windows.
+                    WindowsSwingTray(
+                        icon = trayIcon,
+                        tooltip = tooltip,
+                        onAction = showWindow,
+                        menu = buildList {
+                            add(SwingTrayEntry.Item("打开主窗口", showWindow))
+                            if (unlocked) {
+                                add(
+                                    SwingTrayEntry.Item("锁定保险库") {
+                                        session.lock()
+                                        unlocked = false
+                                        windowVisible = true
+                                    },
+                                )
+                            }
+                            add(SwingTrayEntry.Separator)
+                            add(SwingTrayEntry.Item("退出", ::exitApplication))
+                        },
+                    )
+                } else {
+                    Tray(
+                        icon = trayIcon,
+                        tooltip = tooltip,
+                        onAction = showWindow,
+                        menu = {
+                            Item(text = "打开主窗口", onClick = showWindow)
+                            if (unlocked) {
+                                Item(
+                                    text = "锁定保险库",
+                                    onClick = {
+                                        session.lock()
+                                        unlocked = false
+                                        windowVisible = true
+                                    },
+                                )
+                            }
+                            Separator()
+                            Item(text = "退出", onClick = ::exitApplication)
+                        },
+                    )
+                }
             }
 
             Window(
