@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.AppShell
+import com.mmsuo.intranetpass.ui.DesktopShellMode
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.ui.theme.AppTheme
 import com.mmsuo.intranetpass.vault.VaultSession
@@ -37,6 +38,9 @@ fun App(
     onUnregisterNativeHost: () -> Result<String> = {
         Result.failure(IllegalStateException("当前入口未接入宿主注册"))
     },
+    onQuit: () -> Unit = {},
+    shellMode: DesktopShellMode = DesktopShellMode.StatusCabin,
+    onShellModeChange: (DesktopShellMode) -> Unit = {},
 ) {
     val vaultSession = session ?: remember { VaultSession(defaultVaultStore()) }
 
@@ -64,6 +68,9 @@ fun App(
                 onDismissFirstRunChecklist = onDismissFirstRunChecklist,
                 onRegisterNativeHost = onRegisterNativeHost,
                 onUnregisterNativeHost = onUnregisterNativeHost,
+                onQuit = onQuit,
+                shellMode = shellMode,
+                onShellModeChange = onShellModeChange,
             )
             SnackbarHost(
                 hostState = snackbarHostState,

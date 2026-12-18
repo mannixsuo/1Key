@@ -85,7 +85,7 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 
 Native Messaging 与桌面应用共用同一入口：Windows 清单指向 `IntranetPasswordAutofill.exe`；Linux / macOS 指向短跳板再 `exec` 同一程序 `--native-messaging`。每次启动桌面应用会自动注册。备用：
 
-- 应用内 **扩展** 页手动注册
+- 完整设置 → **浏览器** 页手动注册
 - 安装目录脚本或 `--register-native-host`
 
 开发环境：
@@ -135,7 +135,7 @@ Native Messaging 与桌面应用共用同一入口：Windows 清单指向 `Intra
 - 锁定或关闭窗口后，再次用同一主密码解锁可恢复数据。
 - 导入导出已接通。
 - 桌面应用运行时启动回环桥接；浏览器注册 Native Messaging 宿主后，可由宿主转发 ping 和凭据查询。
-- 安装包内的宿主使用自带运行时。桌面应用每次启动会自动为当前用户注册；应用 **扩展** 页、安装目录脚本和应用启动参数仍可作为备用。
+- 安装包内的宿主使用自带运行时。桌面应用每次启动会自动为当前用户注册；完整设置 **浏览器** 页、安装目录脚本和应用启动参数仍可作为备用。
 - 点击 Chrome / Edge / Firefox 工具栏图标或登录框旁图标后，仅在已解锁且当前 host 有匹配凭据时填充用户名和密码。页面加载不会填充。
 
 ## 验证建议
