@@ -22,6 +22,9 @@ import com.mmsuo.intranetpass.vault.VaultSession
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    // Must run before Compose/AWT so Windows tray PopupMenu can render Chinese.
+    WindowsAwtChineseFontConfig.install()
+
     if (args.contains("--register-native-host")) {
         val result = NativeHostRegistrar.register()
         if (result.ok) {

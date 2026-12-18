@@ -1,6 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.gradle.internal.os.OperatingSystem
 import java.io.File
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -174,9 +175,77 @@ val assembleInstallImage = tasks.register("assembleInstallImage") {
     }
 }
 
+/**
+ * OpenJDK Windows fontconfig lacks `sequence.allfonts.UTF-8.zh*`, so AWT tray menus show
+ * Chinese as □. After jlink, write `lib/fontconfig.properties` with those sequences
+ * (same approach as Cryptomator). Runtime code also patches at launch for `run` / IDE.
+ */
+val windowsTrayChineseFontSequences = mapOf(
+    "sequence.allfonts.UTF-8.zh" to
+        "alphabetic,chinese-ms936,dingbats,symbol,chinese-ms936-extb",
+    "sequence.allfonts.UTF-8.zh.TW" to
+        "alphabetic,chinese-ms950,dingbats,symbol,chinese-ms950-extb",
+    "sequence.allfonts.UTF-8.zh.HK" to
+        "alphabetic,chinese-ms950,chinese-hkscs,dingbats,symbol,chinese-ms950-extb",
+)
+
+fun patchWindowsRuntimeFontConfig(runtimeRoot: File, requireSrc: Boolean) {
+    val libDir = File(runtimeRoot, "lib")
+    val src = File(libDir, "fontconfig.properties.src")
+    if (!src.isFile) {
+        check(!requireSrc) {
+            "Windows runtime is missing fontconfig.properties.src under ${libDir.absolutePath}"
+        }
+        return
+    }
+    val props = Properties()
+    src.inputStream().use { props.load(it) }
+    val target = File(libDir, "fontconfig.properties")
+    if (target.isFile) {
+        target.inputStream().use { props.load(it) }
+    }
+    val missing = windowsTrayChineseFontSequences.filterKeys { !props.containsKey(it) }
+    if (missing.isEmpty() && target.isFile) {
+        logger.lifecycle("Windows tray fontconfig already includes UTF-8.zh sequences")
+        return
+    }
+    props.putAll(missing)
+    target.outputStream().use { out ->
+        props.store(out, "fontconfig.properties.src + UTF-8.zh sequences (Windows AWT tray CJK)")
+    }
+    logger.lifecycle("Wrote ${target.absolutePath} with UTF-8.zh font sequences")
+}
+
+val patchWindowsTrayFontConfig = tasks.register("patchWindowsTrayFontConfig") {
+    group = "distribution"
+    description = "Add UTF-8.zh fontconfig sequences so Windows AWT tray menus can show Chinese."
+    onlyIf { OperatingSystem.current().isWindows }
+    dependsOn("createRuntimeImage")
+    val runtimeDir = layout.buildDirectory.dir("compose/tmp/main/runtime")
+    inputs.dir(runtimeDir)
+    outputs.file(runtimeDir.map { it.file("lib/fontconfig.properties") })
+    doLast { patchWindowsRuntimeFontConfig(runtimeDir.get().asFile, requireSrc = true) }
+}
+
+val patchWindowsTrayFontConfigRelease = tasks.register("patchWindowsTrayFontConfigRelease") {
+    group = "distribution"
+    description = "Add UTF-8.zh fontconfig sequences to the release Windows runtime."
+    onlyIf { OperatingSystem.current().isWindows }
+    dependsOn("createReleaseRuntimeImage")
+    val runtimeDir = layout.buildDirectory.dir("compose/tmp/release/runtime")
+    inputs.dir(runtimeDir)
+    outputs.file(runtimeDir.map { it.file("lib/fontconfig.properties") })
+    doLast { patchWindowsRuntimeFontConfig(runtimeDir.get().asFile, requireSrc = true) }
+}
+
 afterEvaluate {
+    // dependsOn (not finalizedBy): dependents of createDistributable must wait for the patch.
     tasks.named("createDistributable") {
+        dependsOn(patchWindowsTrayFontConfig)
         finalizedBy(assembleInstallImage)
+    }
+    tasks.named("createReleaseDistributable") {
+        dependsOn(patchWindowsTrayFontConfigRelease)
     }
     listOf(
         "packageDeb",
