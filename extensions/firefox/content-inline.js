@@ -116,8 +116,15 @@
   function positionIcon(button, field) {
     const rect = field.getBoundingClientRect();
     const size = 22;
+    const gap = 4;
     const top = Math.round(rect.top + (rect.height - size) / 2);
-    const left = Math.round(rect.right - size - 4);
+    // Sit just after the field (outside), so we do not cover in-field
+    // show-password / clear controls. If the viewport has no room on the
+    // right, fall back to just before the field — still outside the input.
+    let left = Math.round(rect.right + gap);
+    if (left + size > window.innerWidth - 2) {
+      left = Math.round(rect.left - size - gap);
+    }
     button.style.top = `${Math.max(0, top)}px`;
     button.style.left = `${Math.max(0, left)}px`;
     button.style.visibility = rect.width > 1 && rect.height > 1 ? "visible" : "hidden";
