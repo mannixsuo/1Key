@@ -31,18 +31,29 @@ private val CABIN_WINDOW_HEIGHT = 620.dp
 private val SETTINGS_WINDOW_WIDTH = 1100.dp
 private val SETTINGS_WINDOW_HEIGHT = 740.dp
 
+/**
+ * 桌面入口 / Desktop entry.
+ *
+ * 同一二进制三种模式（互斥）：
+ * 1. Native Messaging stdio — 浏览器短暂拉起，不启 UI，stdout 专供 NM 帧；
+ * 2. `--register-native-host` / `--unregister-native-host` — CLI 注册后立即退出；
+ * 3. 正常 UI — 持有 [VaultSession]、启动回环桥、幂等自动注册 NM 宿主，并可隐藏到托盘。
+ *
+ * Same binary, three mutually exclusive modes: browser NM host, CLI register/unregister, or UI.
+ */
 fun main(args: Array<String>) {
-    // Browser-launched host mode: no AWT / Compose — stdout is reserved for NM frames.
+    // 浏览器宿主模式：禁止 AWT/Compose，避免污染 stdout 上的 NM 长度前缀帧。
+    // Browser host mode: no AWT/Compose — stdout is reserved for NM frames.
     if (NativeMessagingLaunch.isNativeMessagingMode(args)) {
         NativeMessagingHost.runStdio()
         return
     }
 
-    // Best-effort AWT fontconfig patch (helps some AWT paths / tooltips). Windows tray
-    // menus use Swing JPopupMenu — Compose Tray's AWT PopupMenu still shows □ for CJK.
+    // Best-effort AWT fontconfig patch（部分 AWT 路径/提示框）。Windows 托盘菜单走 Swing
+    // JPopupMenu —— Compose Tray 的 AWT PopupMenu 对中文仍会显示 □。
     WindowsAwtChineseFontConfig.install()
     if (WindowsAwtChineseFontConfig.isWindows()) {
-        // Before Compose starts: system L&F so Swing tray menu matches Windows chrome.
+        // Compose 启动前切系统 L&F，使 Swing 托盘菜单外观贴近 Windows 原生。
         runCatching {
             javax.swing.UIManager.setLookAndFeel(
                 javax.swing.UIManager.getSystemLookAndFeelClassName(),
@@ -71,7 +82,10 @@ fun main(args: Array<String>) {
     }
 
     val session = VaultSession(defaultVaultStore())
+    // UI 进程持有保险库；浏览器侧 NM 子进程只经 pairing 文件转发到此回环。
+    // UI process owns the vault; browser-spawned NM child only relays via pairing → loopback.
     val loopback = runCatching { LoopbackBridge.start(session) }
+    // 每次成功启动都幂等注册当前用户（非仅安装时一次），避免换路径后扩展找不到宿主。
     // Idempotent current-user registration on every successful launch (not install-only).
     val autoRegister = runCatching { NativeHostRegistrar.register() }
         .getOrElse { failure ->
@@ -88,6 +102,10 @@ fun main(args: Array<String>) {
 
     fun refreshHostStatus(): NativeHostRegistrar.Status = NativeHostRegistrar.status()
 
+    /**
+     * 合并回环就绪态与本机 NM 注册态，供状态舱展示。
+     * 回环失败时整份状态以 [loopbackBase] 为准，不再用宿主注册覆盖。
+     */
     fun composeBridge(hostStatus: NativeHostRegistrar.Status): BridgeStatus {
         if (!loopback.isSuccess) return loopbackBase
         return loopbackBase.copy(
@@ -154,6 +172,7 @@ fun main(args: Array<String>) {
             if (hideToTray) {
                 val tooltip = trayTooltip()
                 if (WindowsAwtChineseFontConfig.isWindows()) {
+                    // Windows：Compose Tray 的 AWT PopupMenu 中文常变 □，改用 Swing 菜单。
                     // AWT PopupMenu (Compose Tray) cannot reliably render Chinese on Windows.
                     WindowsSwingTray(
                         icon = trayIcon,
@@ -202,6 +221,7 @@ fun main(args: Array<String>) {
                 onCloseRequest = {
                     if (hideToTray) {
                         if (UiPrefs.consumeFirstTrayHideToast()) {
+                            // 首次关闭：先留窗显示 snackbar，再在 onTrayHideNoticeShown 里真正隐藏。
                             // Keep window visible long enough for the snackbar, then hide.
                             trayHideNotice = "已隐藏到托盘，扩展仍可用；退出请用托盘菜单。"
                         } else {

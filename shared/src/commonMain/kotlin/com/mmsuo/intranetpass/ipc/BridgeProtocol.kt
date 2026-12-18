@@ -3,8 +3,8 @@ package com.mmsuo.intranetpass.ipc
 import kotlinx.serialization.Serializable
 
 /**
- * Shared JSON contract for Native Messaging and the loopback fallback.
- * Transports wrap the same request/response objects.
+ * Native Messaging 与回环桥共用的 JSON 契约 / Shared JSON contract for both transports.
+ * 传输层只包同一套 request/response；扩展与桌面靠 [HOST_NAME] 与 type/code 常量对齐。
  */
 object BridgeProtocol {
     const val VERSION = 1

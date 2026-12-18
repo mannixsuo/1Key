@@ -13,6 +13,12 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+/**
+ * 本地加密保险库存取 / Local encrypted vault file store.
+ *
+ * 打开时用信封上的 emptyMasterPassword 与输入是否为空交叉校验，避免「有密码库用空串」误开；
+ * 派生密钥用后清零。落盘经临时文件 + ATOMIC_MOVE，降低写一半损坏风险。
+ */
 class JvmVaultStore(
     private val vaultFile: Path,
     private val crypto: VaultCrypto = AesGcmVaultCrypto(),
@@ -155,6 +161,7 @@ class JvmVaultStore(
     }
 
     private fun decryptEnvelope(envelope: VaultEnvelope, masterPassword: String): VaultSnapshot {
+        // 空/非空路径的 KDF 与 AAD 不同；先对齐标记，避免走错派生再报含糊的解密失败。
         if (envelope.emptyMasterPassword != masterPassword.isEmpty()) {
             throw VaultUnlockException("无法解锁：主密码不正确或保险库已损坏")
         }

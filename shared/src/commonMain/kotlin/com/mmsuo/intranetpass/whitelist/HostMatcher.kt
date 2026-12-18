@@ -1,10 +1,16 @@
 package com.mmsuo.intranetpass.whitelist
 
+/**
+ * 填充匹配用的 host 规范化（无单独白名单）。
+ * Autofill host normalization — no separate domain whitelist.
+ */
 object HostMatcher {
     /**
-     * Normalize a browser location.host or user-entered host.
-     * Ports are stripped; matching is exact after lowercase.
-     * Wildcards and invalid hosts are rejected.
+     * 规范化浏览器 location.host 或用户输入的站点。
+     * 去端口、小写后精确匹配；拒绝通配符与非法 host。支持粘贴完整 http(s) URL。
+     *
+     * Normalize browser location.host or user-entered host. Ports stripped; exact
+     * lowercase match. Wildcards and invalid hosts rejected.
      */
     fun normalize(raw: String): String? {
         val trimmed = raw.trim().lowercase()

@@ -7,7 +7,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Chrome / Edge / Firefox Native Messaging frames:
+ * Chrome / Edge / Firefox Native Messaging 帧格式：
+ * 4 字节小端长度 + UTF-8 JSON。超过 [BridgeProtocol.MAX_MESSAGE_BYTES] 拒绝，防止恶意撑爆。
+ *
  * 32-bit little-endian length followed by a UTF-8 JSON payload.
  */
 object NativeMessagingFraming {

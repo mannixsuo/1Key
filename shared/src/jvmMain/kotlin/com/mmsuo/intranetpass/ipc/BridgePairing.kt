@@ -10,6 +10,10 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+/**
+ * UI 进程写出的 pairing：NM 子进程据此连接回环 RPC（端口 + 一次性会话 token）。
+ * Written by the UI process so the NM child can reach the loopback RPC.
+ */
 @Serializable
 data class BridgePairing(
     val protocolVersion: Int = BridgeProtocol.VERSION,
@@ -19,6 +23,7 @@ data class BridgePairing(
     val rpcPath: String = BridgeProtocol.RPC_PATH,
 )
 
+/** pairing 文件读写；POSIX 下尽量收紧为仅所有者可读写。 */
 object BridgePairingStore {
     private val json = BridgeJson.format
     private val random = SecureRandom()
@@ -59,6 +64,7 @@ object BridgePairingStore {
     }
 }
 
+/** 常量时间比较，降低 pairing token 比较的时序侧信道风险。 */
 internal fun tokensEqual(left: String, right: String): Boolean {
     val a = left.toByteArray(Charsets.UTF_8)
     val b = right.toByteArray(Charsets.UTF_8)

@@ -1,3 +1,8 @@
+/**
+ * Service worker：扩展 ↔ Native Messaging 宿主的 RPC 门面。
+ * content-inline / popup 发 `ipass.*` 消息到此；本文件再 sendNativeMessage 到桌面应用。
+ * Chromium / Firefox 共用同一逻辑（两边源文件保持同步）。
+ */
 const ext = globalThis.browser ?? globalThis.chrome;
 const HOST_NAME = "com.mmsuo.intranetpass";
 
@@ -11,6 +16,7 @@ function nextId() {
   return `ext-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+/** 把浏览器原始 NM 英文错误映射成可操作的中文引导（宿主未注册 / 应用未运行）。 */
 function mapNativeError(rawMessage) {
   const text = (rawMessage || "").toString();
   const lower = text.toLowerCase();
@@ -40,6 +46,11 @@ function mapNativeError(rawMessage) {
   return text;
 }
 
+/**
+ * 单次 Native Messaging RPC。失败统一带 nativeUnavailable，供上层展示安装引导而非裸英文。
+ * @param {string} type BridgeProtocol 请求 type（如 lookupCredentials）
+ * @param {object} [extra] 其余字段（host / id / username …）
+ */
 async function rpc(type, extra) {
   const request = { type, requestId: nextId(), ...(extra || {}) };
   let response;
@@ -63,6 +74,7 @@ async function rpc(type, extra) {
   return response;
 }
 
+/** 先 getStatus：应用未跑 / 库锁定则短路，避免 lookup 泄露半截错误。 */
 async function ensureUnlocked() {
   let status;
   try {
@@ -157,6 +169,10 @@ function mapMutationFailure(response) {
   };
 }
 
+/**
+ * 增删改入口：同样先 ensureUnlocked，再转发桌面 RPC。
+ * @param {"addCredential"|"updateCredential"|"deleteCredential"} rpcType
+ */
 async function mutateCredential(rpcType, payload) {
   const gate = await ensureUnlocked();
   if (!gate.ok) return gate;
@@ -184,6 +200,10 @@ async function mutateCredential(rpcType, payload) {
   };
 }
 
+/**
+ * 内容脚本 / popup 消息总线。
+ * 返回 true = 异步 sendResponse（MV3 必须），否则监听器会提前结束。
+ */
 ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message.type !== "string") {
     return false;

@@ -6,11 +6,12 @@ import com.mmsuo.intranetpass.whitelist.HostMatcher
 import kotlin.random.Random
 
 /**
- * Maps extension requests onto the unlocked vault session.
- * Credential payloads are returned only when the vault is unlocked and the
- * normalized page host exactly matches a stored credential site/host.
- * Mutations require an unlocked vault; locked vaults return [BridgeProtocol.CODE_LOCKED]
- * with no secrets.
+ * 扩展 RPC → 已解锁保险库会话 / Maps extension requests onto the unlocked vault session.
+ *
+ * - 读凭据：仅在解锁且页面 host 规范化后与存储站点**精确匹配**时返回密码；
+ * - 增删改：必须解锁；锁定时返回 [BridgeProtocol.CODE_LOCKED]，响应中不含密钥。
+ *
+ * Credential payloads only when unlocked + exact normalized host match. Mutations require unlock.
  */
 class BridgeRpcHandler(
     private val session: VaultSession,
@@ -70,6 +71,8 @@ class BridgeRpcHandler(
                 unlocked = false,
             )
         }
+        // allowed=false：host 无法规范化（非法站点），与「合法但无匹配凭据」区分开。
+        // allowed=false means invalid host; empty credentials with allowed=true means no match.
         val credentials = if (lookup.allowed) {
             lookup.credentials.map { it.toBridge() }
         } else {

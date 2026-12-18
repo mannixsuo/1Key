@@ -13,11 +13,18 @@ import kotlin.io.path.name
 import kotlin.io.path.writeText
 
 /**
- * Current-user Native Messaging registration that points browsers at the
- * **desktop app binary** (Windows) or a thin trampoline that re-execs it with
- * [--native-messaging] (Linux / macOS — Chromium cannot pass argv in the
- * manifest). Gradle [prepareNativeHost] wrappers exist only for development;
- * auto-register can also write a stable JVM trampoline under the app data dir.
+ * 当前用户 Native Messaging 注册 / Current-user Native Messaging registration.
+ *
+ * 浏览器 `path` 指向：
+ * - **Windows**：桌面应用 `.exe` 本身（浏览器会附加 extension origin 作为 argv）；
+ * - **Linux / macOS**：薄跳板（trampoline）再 `exec` 同一应用并带上 [--native-messaging]
+ *   （Chromium 清单无法传 argv）。
+ *
+ * Gradle [prepareNativeHost] 仅开发用；自动注册也可在应用数据目录写出稳定的 JVM 跳板。
+ *
+ * Points browsers at the desktop app binary (Windows) or a trampoline that re-execs
+ * it with [--native-messaging] (Unix). Dev wrappers via Gradle; auto-register may
+ * also write a JVM trampoline under the app data dir.
  */
 object NativeHostRegistrar {
     const val DEFAULT_CHROME_EXTENSION_ID = "gnknchkoacddibpoppnalfhlbnlbhaon"
@@ -139,6 +146,13 @@ object NativeHostRegistrar {
         }
     }
 
+    /**
+     * 按优先级解析宿主可执行文件：环境变量覆盖 → jpackage/进程旁路径 → 数据目录跳板 →
+     * 常见安装/开发路径。返回第一个存在的常规文件。
+     *
+     * Resolve host path by priority: env override → jpackage/process → data-dir trampoline →
+     * common install/dev paths. First existing regular file wins.
+     */
     fun locateHost(
         osName: String = System.getProperty("os.name").orEmpty(),
         env: (String) -> String? = System::getenv,
@@ -224,9 +238,12 @@ object NativeHostRegistrar {
     }
 
     /**
-     * When running under a plain JVM (`:desktopApp:run` / IDE), write a stable trampoline
-     * that relaunches [DESKTOP_MAIN_CLASS] with [NativeMessagingLaunch.FLAG] so browsers
-     * can invoke the same entry without a packaged exe.
+     * 纯 JVM 运行（`:desktopApp:run` / IDE）时：在数据目录写出稳定跳板，用当前
+     * classpath 再起 [DESKTOP_MAIN_CLASS] + [NativeMessagingLaunch.FLAG]，让浏览器
+     * 无需打包 exe 也能连上同一入口。
+     *
+     * When running under a plain JVM, write a stable trampoline that relaunches
+     * [DESKTOP_MAIN_CLASS] with [NativeMessagingLaunch.FLAG].
      */
     internal fun ensureJvmDevLauncher(
         osName: String,
@@ -287,9 +304,11 @@ object NativeHostRegistrar {
         val launcher = Path.of(appPath).toAbsolutePath()
         if (!launcher.isRegularFile()) return null
         if (windows) {
+            // Windows 浏览器会追加 extension origin；直接注册应用 exe。
             // Windows browsers append the extension origin; register the app exe itself.
             return launcher
         }
+        // Unix：优先旁路跳板（可注入 --native-messaging），否则退回启动器本身。
         launcher.parent?.resolve(HOST_TRAMPOLINE_UNIX)?.takeIf { it.isRegularFile() }?.let {
             return it
         }
@@ -297,8 +316,11 @@ object NativeHostRegistrar {
     }
 
     /**
-     * Packaged Windows: prefer [APP_FILE_WINDOWS] as the current process, or the same
-     * file next to / above the process (jpackage often runs `runtime/bin/java`).
+     * 已打包进程：优先当前即为 [APP_FILE_WINDOWS]/[APP_FILE_UNIX]/跳板；
+     * 若进程是 `java`（jpackage 常跑 `runtime/bin/java`），则向上找同目录应用。
+     *
+     * Packaged process: prefer the app/trampoline as current command, or walk up from
+     * a JVM launcher (jpackage often runs `runtime/bin/java`).
      */
     internal fun resolveFromProcess(processCommand: Path?, windows: Boolean): Path? {
         if (processCommand == null) return null
@@ -414,6 +436,10 @@ object NativeHostRegistrar {
         }
     }
 
+    /**
+     * Unix：把清单复制到各浏览器用户级 NativeMessagingHosts 目录（Chrome 用 allowed_origins，
+     * Firefox 用 allowed_extensions；文件名相同、内容不同）。
+     */
     private fun registerUnix(
         osName: String,
         userHome: String,
@@ -438,6 +464,10 @@ object NativeHostRegistrar {
         }
     }
 
+    /**
+     * Windows：浏览器不扫固定目录，而是读 HKCU 下各浏览器的 NativeMessagingHosts 键，
+     * 默认值指向我们写出的清单绝对路径（Chrome/Edge 共享 chrome 清单，Mozilla 用 firefox 清单）。
+     */
     private fun registerWindows(
         chromeManifest: Path,
         firefoxManifest: Path,

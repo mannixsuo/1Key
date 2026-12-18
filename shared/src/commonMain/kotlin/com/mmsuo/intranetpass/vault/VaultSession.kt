@@ -3,11 +3,12 @@ package com.mmsuo.intranetpass.vault
 import com.mmsuo.intranetpass.whitelist.HostMatcher
 
 /**
- * Unlocked vault session. Mutations persist through [VaultStore] so credentials
- * survive process restart after the next unlock.
+ * 解锁后的保险库会话 / Unlocked vault session.
  *
- * Public methods are synchronized so the desktop UI and the local IPC bridge
- * can share one session safely.
+ * 变更经 [VaultStore] 落盘，下次解锁仍可见。公开方法均 synchronized，供桌面 UI 与
+ * 本机 IPC 桥安全共享同一会话。
+ *
+ * Mutations persist through [VaultStore]. Synchronized for UI + IPC bridge sharing.
  */
 class VaultSession(
     private val store: VaultStore,
@@ -29,6 +30,13 @@ class VaultSession(
 
     fun vaultUsesEmptyMasterPassword(): Boolean? = synchronized(lock) { store.usesEmptyMasterPassword() }
 
+    /**
+     * 解锁或首次创建。已有文件则 [VaultStore.open]；否则用给定主密码写出空快照。
+     * 空主密码合法但弱保护 —— UI 层会二次确认。主密码仅留在内存，lock 时清零。
+     *
+     * Unlock existing vault or create an empty one. Empty master password is allowed
+     * (UI confirms). Password stays in memory until [lock].
+     */
     fun unlock(masterPassword: String): Result<Unit> = synchronized(lock) {
         return runCatching {
             val snapshot = if (store.exists()) {
@@ -45,6 +53,7 @@ class VaultSession(
         }
     }
 
+    /** 清除内存中的主密码与凭据；磁盘密文文件保留。 */
     fun lock() = synchronized(lock) {
         isUnlocked = false
         usedEmptyMasterPassword = false
@@ -77,9 +86,10 @@ class VaultSession(
     }
 
     /**
-     * Fill-gate lookup for the extension bridge.
-     * Locked vaults fail. Matching is exact after [HostMatcher.normalize]
-     * against each credential's stored site/host. Invalid hosts return no credentials.
+     * 扩展填充门禁查询 / Fill-gate lookup for the extension bridge.
+     *
+     * 锁定失败；[HostMatcher.normalize] 后与存储站点**精确**匹配。无法规范化的 host
+     * 返回 allowed=false 且无凭据（与「合法 host 但无匹配」区分）。
      */
     fun lookupCredentialsForHost(rawHost: String): Result<HostCredentialLookup> = synchronized(lock) {
         if (!isUnlocked) {
