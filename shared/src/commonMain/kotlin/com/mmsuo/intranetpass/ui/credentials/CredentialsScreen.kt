@@ -44,7 +44,7 @@ fun CredentialsScreen(
     nativeHostRegistered: Boolean = true,
     showFirstRunChecklist: Boolean = false,
     onDismissFirstRunChecklist: () -> Unit = {},
-    onOpenExtensions: () -> Unit = {},
+    onOpenBrowserSettings: () -> Unit = {},
     onSave: (Credential) -> Result<Unit>,
     onDelete: (String) -> Result<Unit>,
 ) {
@@ -170,8 +170,8 @@ fun CredentialsScreen(
                     Spacer(Modifier.height(12.dp))
                     Row {
                         if (!nativeHostRegistered) {
-                            Button(onClick = onOpenExtensions) {
-                                Text("去扩展页注册")
+                            Button(onClick = onOpenBrowserSettings) {
+                                Text("去浏览器设置注册")
                             }
                             Spacer(Modifier.width(8.dp))
                         }
@@ -267,8 +267,8 @@ fun CredentialsScreen(
                     Text("添加第一条凭据")
                 }
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = onOpenExtensions) {
-                    Text("去扩展页")
+                OutlinedButton(onClick = onOpenBrowserSettings) {
+                    Text("去浏览器设置")
                 }
             }
         } else {

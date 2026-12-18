@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.ui.extensions
+package com.mmsuo.intranetpass.ui.browser
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,8 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+/**
+ * Full-settings「浏览器」section: Native Messaging notes and manual re-register.
+ * Replaces the former standalone sidebar「扩展」item (browser-first P0).
+ */
 @Composable
-fun ExtensionsScreen(
+fun BrowserSettingsScreen(
     nativeHostDetail: String,
     nativeHostPath: String?,
     onRegisterNativeHost: () -> Result<String>,
@@ -36,9 +40,9 @@ fun ExtensionsScreen(
             .padding(24.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        Text("浏览器扩展", style = MaterialTheme.typography.headlineSmall)
+        Text("浏览器", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
-        Text("扩展通过 Native Messaging（com.mmsuo.intranetpass）查询本机保险库。宿主就是本桌面应用，无需再启动第二个进程。请先启动并解锁，再在浏览器中加载扩展。")
+        Text("扩展通过 Native Messaging（com.mmsuo.intranetpass）查询本机保险库。宿主就是本桌面应用，无需再启动第二个进程。请先在状态舱解锁，再在浏览器中加载扩展。")
         Spacer(Modifier.height(8.dp))
         Text(
             "每次启动会自动为当前用户注册；Windows 清单指向本程序，Linux / macOS 指向同目录短跳板（再 exec 本程序 --native-messaging）。失败时可在此手动重试。",

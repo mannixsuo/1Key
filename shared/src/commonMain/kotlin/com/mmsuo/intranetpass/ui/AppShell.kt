@@ -12,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,11 +21,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mmsuo.intranetpass.ipc.BridgeStatus
+import com.mmsuo.intranetpass.ui.browser.BrowserSettingsScreen
 import com.mmsuo.intranetpass.ui.credentials.CredentialsScreen
-import com.mmsuo.intranetpass.ui.extensions.ExtensionsScreen
 import com.mmsuo.intranetpass.ui.importexport.ImportExportScreen
-import com.mmsuo.intranetpass.ui.unlock.UnlockScreen
+import com.mmsuo.intranetpass.ui.status.StatusCabinScreen
 import com.mmsuo.intranetpass.vault.VaultSession
+
+enum class DesktopShellMode {
+    StatusCabin,
+    FullSettings,
+}
 
 @Composable
 fun AppShell(
@@ -43,19 +49,68 @@ fun AppShell(
     onUnregisterNativeHost: () -> Result<String> = {
         Result.failure(IllegalStateException("当前入口未接入宿主注册"))
     },
+    onQuit: () -> Unit = {},
+    shellMode: DesktopShellMode = DesktopShellMode.StatusCabin,
+    onShellModeChange: (DesktopShellMode) -> Unit = {},
 ) {
-    if (!unlocked) {
-        UnlockScreen(
+    LaunchedEffect(unlocked, shellMode) {
+        if (!unlocked && shellMode == DesktopShellMode.FullSettings) {
+            onShellModeChange(DesktopShellMode.StatusCabin)
+        }
+    }
+
+    val showFullSettings = unlocked && shellMode == DesktopShellMode.FullSettings
+    if (!showFullSettings) {
+        StatusCabinScreen(
+            unlocked = unlocked,
             vaultLocation = session.vaultLocation(),
-            existingEmptyMasterPassword = session.vaultUsesEmptyMasterPassword(),
             vaultExists = session.vaultExists(),
+            existingEmptyMasterPassword = session.vaultUsesEmptyMasterPassword(),
+            bridgeOneLiner = bridgeStatus.cabinOneLiner(),
             onUnlock = { password ->
                 session.unlock(password).onSuccess { onUnlockedChange(true) }
             },
+            onLock = {
+                session.lock()
+                onUnlockedChange(false)
+            },
+            onOpenSettings = { onShellModeChange(DesktopShellMode.FullSettings) },
+            onQuit = onQuit,
         )
         return
     }
 
+    FullSettingsShell(
+        session = session,
+        unlocked = unlocked,
+        onUnlockedChange = onUnlockedChange,
+        bridgeStatus = bridgeStatus,
+        nativeHostDetail = nativeHostDetail,
+        nativeHostPath = nativeHostPath,
+        nativeHostRegistered = nativeHostRegistered,
+        showFirstRunChecklist = showFirstRunChecklist,
+        onDismissFirstRunChecklist = onDismissFirstRunChecklist,
+        onRegisterNativeHost = onRegisterNativeHost,
+        onUnregisterNativeHost = onUnregisterNativeHost,
+        onBackToCabin = { onShellModeChange(DesktopShellMode.StatusCabin) },
+    )
+}
+
+@Composable
+private fun FullSettingsShell(
+    session: VaultSession,
+    unlocked: Boolean,
+    onUnlockedChange: (Boolean) -> Unit,
+    bridgeStatus: BridgeStatus,
+    nativeHostDetail: String,
+    nativeHostPath: String?,
+    nativeHostRegistered: Boolean,
+    showFirstRunChecklist: Boolean,
+    onDismissFirstRunChecklist: () -> Unit,
+    onRegisterNativeHost: () -> Result<String>,
+    onUnregisterNativeHost: () -> Result<String>,
+    onBackToCabin: () -> Unit,
+) {
     var screen by remember { mutableStateOf(AppScreen.Credentials) }
     var revision by remember { mutableIntStateOf(0) }
     val bridge = bridgeStatus
@@ -73,7 +128,7 @@ fun AppShell(
                 val lockLabel = if (unlocked) "已解锁" else "已锁定"
                 val hostLabel = if (bridge.nativeMessagingReady) "宿主已注册" else "宿主未注册"
                 Text(
-                    text = "桥接：${bridge.detail}  ·  $hostLabel  ·  保险库$lockLabel  ·  ${session.vaultLocation()}",
+                    text = "桥接：${bridge.cabinOneLiner()}  ·  $hostLabel  ·  保险库$lockLabel  ·  ${session.vaultLocation()}",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -89,11 +144,16 @@ fun AppShell(
                 modifier = Modifier.fillMaxHeight(),
                 header = {
                     TextButton(
+                        onClick = onBackToCabin,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text("状态舱")
+                    }
+                    TextButton(
                         onClick = {
                             session.lock()
                             onUnlockedChange(false)
                         },
-                        modifier = Modifier.padding(top = 8.dp),
                     ) {
                         Text("锁定")
                     }
@@ -108,7 +168,7 @@ fun AppShell(
                                 text = when (item) {
                                     AppScreen.Credentials -> "凭据"
                                     AppScreen.ImportExport -> "备份"
-                                    AppScreen.Extensions -> "扩展"
+                                    AppScreen.Browser -> "浏览器"
                                 },
                             )
                         },
@@ -126,7 +186,7 @@ fun AppShell(
                         nativeHostRegistered = nativeHostRegistered,
                         showFirstRunChecklist = checklistVisible,
                         onDismissFirstRunChecklist = onDismissFirstRunChecklist,
-                        onOpenExtensions = { screen = AppScreen.Extensions },
+                        onOpenBrowserSettings = { screen = AppScreen.Browser },
                         onSave = {
                             session.upsertCredential(it).also { bump() }
                         },
@@ -145,7 +205,7 @@ fun AppShell(
                             session.importPlainJson(path).also { bump() }
                         },
                     )
-                    AppScreen.Extensions -> ExtensionsScreen(
+                    AppScreen.Browser -> BrowserSettingsScreen(
                         nativeHostDetail = nativeHostDetail,
                         nativeHostPath = nativeHostPath,
                         onRegisterNativeHost = onRegisterNativeHost,

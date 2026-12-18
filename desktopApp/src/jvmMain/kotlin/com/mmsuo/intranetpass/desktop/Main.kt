@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.res.useResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
@@ -19,9 +21,15 @@ import com.mmsuo.intranetpass.desktop.ipc.NativeHostRegistrar
 import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingHost
 import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingLaunch
 import com.mmsuo.intranetpass.ipc.BridgeStatus
+import com.mmsuo.intranetpass.ui.DesktopShellMode
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.vault.VaultSession
 import kotlin.system.exitProcess
+
+private val CABIN_WINDOW_WIDTH = 440.dp
+private val CABIN_WINDOW_HEIGHT = 620.dp
+private val SETTINGS_WINDOW_WIDTH = 1100.dp
+private val SETTINGS_WINDOW_HEIGHT = 740.dp
 
 fun main(args: Array<String>) {
     // Browser-launched host mode: no AWT / Compose — stdout is reserved for NM frames.
@@ -106,11 +114,15 @@ fun main(args: Array<String>) {
             var unlocked by remember { mutableStateOf(false) }
             var hostStatus by remember { mutableStateOf(initialHost) }
             var bridgeStatus by remember { mutableStateOf(composeBridge(initialHost)) }
+            var shellMode by remember { mutableStateOf(DesktopShellMode.StatusCabin) }
             var showFirstRunChecklist by remember {
                 mutableStateOf(!UiPrefs.isFirstRunChecklistDismissed())
             }
             var trayHideNotice by remember { mutableStateOf<String?>(null) }
             val hideToTray = isTraySupported
+            val windowState = rememberWindowState(
+                size = DpSize(CABIN_WINDOW_WIDTH, CABIN_WINDOW_HEIGHT),
+            )
 
             fun applyHostRefresh() {
                 val status = refreshHostStatus()
@@ -127,23 +139,34 @@ fun main(args: Array<String>) {
                 }
             }
 
+            fun showStatusCabin() {
+                shellMode = DesktopShellMode.StatusCabin
+                windowVisible = true
+            }
+
+            LaunchedEffect(shellMode) {
+                windowState.size = when (shellMode) {
+                    DesktopShellMode.StatusCabin -> DpSize(CABIN_WINDOW_WIDTH, CABIN_WINDOW_HEIGHT)
+                    DesktopShellMode.FullSettings -> DpSize(SETTINGS_WINDOW_WIDTH, SETTINGS_WINDOW_HEIGHT)
+                }
+            }
+
             if (hideToTray) {
                 val tooltip = trayTooltip()
-                val showWindow = { windowVisible = true }
                 if (WindowsAwtChineseFontConfig.isWindows()) {
                     // AWT PopupMenu (Compose Tray) cannot reliably render Chinese on Windows.
                     WindowsSwingTray(
                         icon = trayIcon,
                         tooltip = tooltip,
-                        onAction = showWindow,
+                        onAction = ::showStatusCabin,
                         menu = buildList {
-                            add(SwingTrayEntry.Item("打开主窗口", showWindow))
+                            add(SwingTrayEntry.Item("打开状态舱", ::showStatusCabin))
                             if (unlocked) {
                                 add(
                                     SwingTrayEntry.Item("锁定保险库") {
                                         session.lock()
                                         unlocked = false
-                                        windowVisible = true
+                                        showStatusCabin()
                                     },
                                 )
                             }
@@ -155,16 +178,16 @@ fun main(args: Array<String>) {
                     Tray(
                         icon = trayIcon,
                         tooltip = tooltip,
-                        onAction = showWindow,
+                        onAction = ::showStatusCabin,
                         menu = {
-                            Item(text = "打开主窗口", onClick = showWindow)
+                            Item(text = "打开状态舱", onClick = ::showStatusCabin)
                             if (unlocked) {
                                 Item(
                                     text = "锁定保险库",
                                     onClick = {
                                         session.lock()
                                         unlocked = false
-                                        windowVisible = true
+                                        showStatusCabin()
                                     },
                                 )
                             }
@@ -189,9 +212,12 @@ fun main(args: Array<String>) {
                     }
                 },
                 visible = windowVisible,
-                title = "内网密码填充",
+                title = when (shellMode) {
+                    DesktopShellMode.StatusCabin -> "内网密码填充 · 状态舱"
+                    DesktopShellMode.FullSettings -> "内网密码填充 · 完整设置"
+                },
                 icon = windowIcon,
-                state = rememberWindowState(width = 1100.dp, height = 740.dp),
+                state = windowState,
             ) {
                 App(
                     session = session,
@@ -222,6 +248,9 @@ fun main(args: Array<String>) {
                         applyHostRefresh()
                         if (result.ok) Result.success(result.message) else Result.failure(IllegalStateException(result.message))
                     },
+                    onQuit = ::exitApplication,
+                    shellMode = shellMode,
+                    onShellModeChange = { mode -> shellMode = mode },
                 )
             }
         }
