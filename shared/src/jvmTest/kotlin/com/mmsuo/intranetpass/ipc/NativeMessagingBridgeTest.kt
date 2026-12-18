@@ -126,6 +126,7 @@ class NativeMessagingBridgeTest {
         )
         assertEquals(false, response.appRunning)
         assertEquals(false, response.unlocked)
+        assertTrue(response.message?.contains("桌面应用未运行") == true)
     }
 
     private fun unlockedSession(vaultFile: java.nio.file.Path): VaultSession {

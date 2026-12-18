@@ -34,6 +34,9 @@ fun AppShell(
     bridgeStatus: BridgeStatus = BridgeStatus.skeleton(),
     nativeHostDetail: String = "Native Messaging 宿主尚未注册",
     nativeHostPath: String? = null,
+    nativeHostRegistered: Boolean = false,
+    showFirstRunChecklist: Boolean = false,
+    onDismissFirstRunChecklist: () -> Unit = {},
     onRegisterNativeHost: () -> Result<String> = {
         Result.failure(IllegalStateException("当前入口未接入宿主注册"))
     },
@@ -56,6 +59,9 @@ fun AppShell(
     var screen by remember { mutableStateOf(AppScreen.Credentials) }
     var revision by remember { mutableIntStateOf(0) }
     val bridge = bridgeStatus
+    val credentials = session.listCredentials()
+    val checklistVisible = showFirstRunChecklist &&
+        (credentials.isEmpty() || !nativeHostRegistered)
 
     fun bump() {
         revision += 1
@@ -64,8 +70,10 @@ fun AppShell(
     Scaffold(
         bottomBar = {
             Surface(tonalElevation = 2.dp) {
+                val lockLabel = if (unlocked) "已解锁" else "已锁定"
+                val hostLabel = if (bridge.nativeMessagingReady) "宿主已注册" else "宿主未注册"
                 Text(
-                    text = "桥接：${bridge.detail}  ·  保险库：${session.vaultLocation()}",
+                    text = "桥接：${bridge.detail}  ·  $hostLabel  ·  保险库$lockLabel  ·  ${session.vaultLocation()}",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -113,8 +121,12 @@ fun AppShell(
             Surface(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 when (screen) {
                     AppScreen.Credentials -> CredentialsScreen(
-                        credentials = session.listCredentials(),
+                        credentials = credentials,
                         revision = revision,
+                        nativeHostRegistered = nativeHostRegistered,
+                        showFirstRunChecklist = checklistVisible,
+                        onDismissFirstRunChecklist = onDismissFirstRunChecklist,
+                        onOpenExtensions = { screen = AppScreen.Extensions },
                         onSave = {
                             session.upsertCredential(it).also { bump() }
                         },

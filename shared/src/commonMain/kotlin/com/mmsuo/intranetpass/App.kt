@@ -7,10 +7,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,10 +20,17 @@ import com.mmsuo.intranetpass.vault.VaultSession
 @Composable
 fun App(
     session: VaultSession? = null,
+    unlocked: Boolean = false,
+    onUnlockedChange: (Boolean) -> Unit = {},
     bridgeStatus: BridgeStatus = BridgeStatus.skeleton(),
     nativeHostDetail: String = "Native Messaging 宿主尚未注册",
     nativeHostPath: String? = null,
+    nativeHostRegistered: Boolean = false,
     nativeHostAutoRegisterError: String? = null,
+    showFirstRunChecklist: Boolean = false,
+    onDismissFirstRunChecklist: () -> Unit = {},
+    trayHideNotice: String? = null,
+    onTrayHideNoticeShown: () -> Unit = {},
     onRegisterNativeHost: () -> Result<String> = {
         Result.failure(IllegalStateException("当前入口未接入宿主注册"))
     },
@@ -35,7 +39,6 @@ fun App(
     },
 ) {
     val vaultSession = session ?: remember { VaultSession(defaultVaultStore()) }
-    var unlocked by remember { mutableStateOf(false) }
 
     AppTheme {
         val snackbarHostState = remember { SnackbarHostState() }
@@ -43,14 +46,22 @@ fun App(
             val message = nativeHostAutoRegisterError ?: return@LaunchedEffect
             snackbarHostState.showSnackbar("Native Messaging 自动注册失败：$message")
         }
+        LaunchedEffect(trayHideNotice) {
+            val message = trayHideNotice ?: return@LaunchedEffect
+            snackbarHostState.showSnackbar(message)
+            onTrayHideNoticeShown()
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             AppShell(
                 session = vaultSession,
                 unlocked = unlocked,
-                onUnlockedChange = { unlocked = it },
+                onUnlockedChange = onUnlockedChange,
                 bridgeStatus = bridgeStatus,
                 nativeHostDetail = nativeHostDetail,
                 nativeHostPath = nativeHostPath,
+                nativeHostRegistered = nativeHostRegistered,
+                showFirstRunChecklist = showFirstRunChecklist,
+                onDismissFirstRunChecklist = onDismissFirstRunChecklist,
                 onRegisterNativeHost = onRegisterNativeHost,
                 onUnregisterNativeHost = onUnregisterNativeHost,
             )

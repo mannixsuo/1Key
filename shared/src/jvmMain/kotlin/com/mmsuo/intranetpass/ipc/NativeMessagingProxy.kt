@@ -28,7 +28,9 @@ object NativeMessagingProxy {
                 relay(payload, dataDir)
             } catch (failure: Exception) {
                 errorLog("Native Messaging relay failed: ${failure.message}")
-                BridgeJson.encodeResponse(unavailable(payload, failure.message ?: "Relay failed"))
+                BridgeJson.encodeResponse(
+                    unavailable(payload, "转发失败：${failure.message ?: "未知错误"}"),
+                )
             }
             NativeMessagingFraming.writeMessage(output, responseJson)
         }
@@ -36,12 +38,17 @@ object NativeMessagingProxy {
 
     internal fun relay(requestJson: String, dataDir: Path): String {
         val pairing = BridgePairingStore.read(dataDir)
-            ?: return BridgeJson.encodeResponse(unavailable(requestJson, "Desktop app is not running"))
+            ?: return BridgeJson.encodeResponse(
+                unavailable(requestJson, "桌面应用未运行或已从托盘退出。请从托盘打开或重新启动。"),
+            )
         return try {
             LoopbackBridgeClient.rpc(pairing, requestJson)
         } catch (failure: Exception) {
             BridgeJson.encodeResponse(
-                unavailable(requestJson, "Desktop loopback is unreachable: ${failure.message}"),
+                unavailable(
+                    requestJson,
+                    "无法连接桌面应用本地桥接：${failure.message ?: "未知错误"}。请确认应用仍在运行。",
+                ),
             )
         }
     }

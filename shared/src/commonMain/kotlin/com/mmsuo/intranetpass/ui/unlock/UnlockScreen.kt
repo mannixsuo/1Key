@@ -23,6 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -35,6 +40,14 @@ fun UnlockScreen(
     val passwordState = rememberTextFieldState()
     var confirmEmpty by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val title = if (vaultExists) "解锁保险库" else "创建保险库"
+    val actionLabel = if (vaultExists) "解锁保险库" else "创建保险库"
+    val subtitle = if (vaultExists) {
+        "输入主密码以解锁本地保险库。主密码可以为空，但会显著降低保护强度。"
+    } else {
+        "首次使用：设置主密码以创建本地保险库。主密码可以为空，但会显著降低保护强度。"
+    }
 
     fun currentPassword(): String = passwordState.text.toString()
 
@@ -62,16 +75,24 @@ fun UnlockScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-                Text("解锁保险库", style = MaterialTheme.typography.headlineMedium)
+                Text(title, style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "本地保管内网站点账号。主密码可以为空，但会显著降低保护强度。",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(24.dp))
                 OutlinedSecureTextField(
                     state = passwordState,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown &&
+                                (event.key == Key.Enter || event.key == Key.NumPadEnter)
+                            ) {
+                                tryUnlock()
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     label = { Text("主密码") },
                 )
                 Spacer(Modifier.height(16.dp))
@@ -79,7 +100,7 @@ fun UnlockScreen(
                     onClick = { tryUnlock() },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (vaultExists) "解锁" else "创建并解锁")
+                    Text(actionLabel)
                 }
                 if (error != null) {
                     Spacer(Modifier.height(12.dp))
@@ -115,7 +136,7 @@ fun UnlockScreen(
                         attemptUnlock("")
                     },
                 ) {
-                    Text("仍要解锁")
+                    Text(if (vaultExists) "仍要解锁" else "仍要创建")
                 }
             },
             dismissButton = {
