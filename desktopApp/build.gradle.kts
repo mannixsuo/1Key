@@ -240,7 +240,19 @@ val patchWindowsTrayFontConfigRelease = tasks.register("patchWindowsTrayFontConf
 }
 
 afterEvaluate {
-    // dependsOn (not finalizedBy): dependents of createDistributable must wait for the patch.
+    // createDistributableImpl packages the jlink runtime (incl. lib/fontconfig.properties).
+    // Umbrella-only dependsOn on createDistributable is not enough — Gradle fails with
+    // "uses output of patchWindowsTrayFontConfig without declaring dependency".
+    tasks.named("createDistributableImpl") {
+        dependsOn(patchWindowsTrayFontConfig)
+        mustRunAfter(patchWindowsTrayFontConfig)
+    }
+    tasks.named("createReleaseDistributableImpl") {
+        dependsOn(patchWindowsTrayFontConfigRelease)
+        mustRunAfter(patchWindowsTrayFontConfigRelease)
+    }
+    // packageInstallBundle → packageDistributionForCurrentOS / packageInstallZip →
+    // createDistributable; keep the umbrella ordered too.
     tasks.named("createDistributable") {
         dependsOn(patchWindowsTrayFontConfig)
         finalizedBy(assembleInstallImage)
@@ -257,6 +269,7 @@ afterEvaluate {
     ).forEach { taskName ->
         tasks.matching { it.name == taskName }.configureEach {
             dependsOn(assembleInstallImage)
+            mustRunAfter(patchWindowsTrayFontConfig)
         }
     }
 }
