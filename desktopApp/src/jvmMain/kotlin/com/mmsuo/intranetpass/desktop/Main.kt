@@ -151,9 +151,9 @@ fun main(args: Array<String>) {
             fun trayTooltip(): String {
                 val lock = if (unlocked) "已解锁" else "已锁定"
                 return if (unlocked && !hostStatus.registered) {
-                    "内网密码填充 · $lock · 宿主未注册"
+                    "1Key · $lock · 宿主未注册"
                 } else {
-                    "内网密码填充 · $lock"
+                    "1Key · $lock"
                 }
             }
 
@@ -233,8 +233,8 @@ fun main(args: Array<String>) {
                 },
                 visible = windowVisible,
                 title = when (shellMode) {
-                    DesktopShellMode.StatusCabin -> "内网密码填充 · 状态舱"
-                    DesktopShellMode.FullSettings -> "内网密码填充 · 完整设置"
+                    DesktopShellMode.StatusCabin -> "1Key · 状态舱"
+                    DesktopShellMode.FullSettings -> "1Key · 完整设置"
                 },
                 icon = windowIcon,
                 state = windowState,

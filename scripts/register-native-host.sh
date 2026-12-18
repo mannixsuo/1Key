@@ -72,7 +72,7 @@ FIREFOX_MANIFEST="$MANIFEST_DIR/${HOST_NAME}.firefox.json"
 cat > "$CHROME_MANIFEST" <<EOF
 {
   "name": "$HOST_NAME",
-  "description": "Intranet password autofill native host",
+  "description": "1Key native host",
   "path": "$HOST_PATH",
   "type": "stdio",
   "allowed_origins": [
@@ -84,7 +84,7 @@ EOF
 cat > "$FIREFOX_MANIFEST" <<EOF
 {
   "name": "$HOST_NAME",
-  "description": "Intranet password autofill native host",
+  "description": "1Key native host",
   "path": "$HOST_PATH",
   "type": "stdio",
   "allowed_extensions": [

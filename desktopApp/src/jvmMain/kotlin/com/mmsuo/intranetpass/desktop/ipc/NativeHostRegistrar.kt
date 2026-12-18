@@ -374,7 +374,7 @@ object NativeHostRegistrar {
         return """
             {
               "name": "${BridgeProtocol.HOST_NAME}",
-              "description": "Intranet password autofill native host",
+              "description": "1Key native host",
               "path": "$path",
               "type": "stdio",
               "allowed_origins": [
@@ -389,7 +389,7 @@ object NativeHostRegistrar {
         return """
             {
               "name": "${BridgeProtocol.HOST_NAME}",
-              "description": "Intranet password autofill native host",
+              "description": "1Key native host",
               "path": "$path",
               "type": "stdio",
               "allowed_extensions": [

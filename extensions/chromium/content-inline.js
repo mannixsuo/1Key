@@ -78,8 +78,8 @@
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute(ATTR, "icon");
-    button.setAttribute("aria-label", "内网密码填充");
-    button.title = "内网密码填充";
+    button.setAttribute("aria-label", "1Key");
+    button.title = "1Key";
     button.innerHTML = iconSvg();
     Object.assign(button.style, {
       all: "initial",
@@ -772,7 +772,7 @@
     const panel = document.createElement("div");
     panel.setAttribute(ATTR, "panel");
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", "内网密码填充");
+    panel.setAttribute("aria-label", "1Key");
     stylePanel(panel);
 
     const heading = document.createElement("div");
@@ -781,7 +781,7 @@
       fontWeight: "650",
       marginBottom: "6px",
     });
-    heading.textContent = "内网密码填充";
+    heading.textContent = "1Key";
 
     const hostLine = document.createElement("div");
     Object.assign(hostLine.style, {
