@@ -1,13 +1,21 @@
 package com.mmsuo.intranetpass.desktop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.res.loadImageBitmap
+import androidx.compose.ui.res.useResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
 import com.mmsuo.intranetpass.App
 import com.mmsuo.intranetpass.desktop.ipc.LoopbackBridge
 import com.mmsuo.intranetpass.desktop.ipc.NativeHostRegistrar
-import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.vault.VaultSession
 import kotlin.system.exitProcess
@@ -53,9 +61,45 @@ fun main(args: Array<String>) {
     )
     try {
         application {
+            val windowIcon = remember {
+                BitmapPainter(useResource("intranetpass-icon.png", ::loadImageBitmap))
+            }
+            val trayIcon = remember {
+                BitmapPainter(useResource("intranetpass-tray.png", ::loadImageBitmap))
+            }
+            var windowVisible by remember { mutableStateOf(true) }
+            val hideToTray = isTraySupported
+
+            if (hideToTray) {
+                Tray(
+                    icon = trayIcon,
+                    tooltip = "内网密码填充",
+                    onAction = { windowVisible = true },
+                    menu = {
+                        Item(
+                            text = "打开主窗口",
+                            onClick = { windowVisible = true },
+                        )
+                        Separator()
+                        Item(
+                            text = "退出",
+                            onClick = ::exitApplication,
+                        )
+                    },
+                )
+            }
+
             Window(
-                onCloseRequest = ::exitApplication,
+                onCloseRequest = {
+                    if (hideToTray) {
+                        windowVisible = false
+                    } else {
+                        exitApplication()
+                    }
+                },
+                visible = windowVisible,
                 title = "内网密码填充",
+                icon = windowIcon,
                 state = rememberWindowState(width = 1100.dp, height = 740.dp),
             ) {
                 App(
