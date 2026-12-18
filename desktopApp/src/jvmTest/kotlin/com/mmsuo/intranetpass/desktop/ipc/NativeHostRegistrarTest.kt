@@ -3,10 +3,59 @@ package com.mmsuo.intranetpass.desktop.ipc
 import com.mmsuo.intranetpass.ipc.BridgeProtocol
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NativeHostRegistrarTest {
+    @Test
+    fun windowsLocateHostPrefersPackagedDesktopExe() {
+        val root = Files.createTempDirectory("intranet-pass-nm-exe")
+        val exe = root.resolve(NativeHostRegistrar.APP_FILE_WINDOWS)
+        Files.writeString(exe, "stub")
+        // Legacy bat must not win over the desktop exe next to jpackage.app-path.
+        Files.writeString(root.resolve(NativeHostRegistrar.HOST_TRAMPOLINE_WINDOWS_DEV), "@echo off")
+
+        val found = NativeHostRegistrar.locateHost(
+            osName = "Windows 11",
+            env = { null },
+            userHome = root.toString(),
+            userDir = root.toString(),
+            appPath = exe.toString(),
+        )
+        assertEquals(exe.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
+    }
+
+    @Test
+    fun linuxLocateHostPrefersTrampolineBesideApp() {
+        val root = Files.createTempDirectory("intranet-pass-nm-unix")
+        val bin = root.resolve("bin")
+        Files.createDirectories(bin)
+        val app = bin.resolve(NativeHostRegistrar.APP_FILE_UNIX)
+        val trampoline = bin.resolve(NativeHostRegistrar.HOST_TRAMPOLINE_UNIX)
+        Files.writeString(app, "#!/bin/sh\n")
+        Files.writeString(trampoline, "#!/bin/sh\nexec \"\$DIR/IntranetPasswordAutofill\" --native-messaging\n")
+
+        val found = NativeHostRegistrar.locateHost(
+            osName = "Linux",
+            env = { null },
+            userHome = root.toString(),
+            userDir = root.toString(),
+            appPath = app.toString(),
+        )
+        assertEquals(trampoline.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
+    }
+
+    @Test
+    fun chromeManifestPointsAtGivenHostPath() {
+        val host = java.nio.file.Path.of("C:", "Apps", "IntranetPasswordAutofill.exe")
+        val json = NativeHostRegistrar.chromeManifestJson(host, "abc123", "Windows 11")
+        assertTrue(json.contains("\"path\":"))
+        assertTrue(json.contains("IntranetPasswordAutofill.exe"))
+        assertTrue(json.contains("chrome-extension://abc123/"))
+        assertFalse(json.contains("intranetpass-nmh.bat"))
+    }
+
     @Test
     fun windowsStatusUsesRegistryNotManifestFileAlone() {
         val home = Files.createTempDirectory("intranet-pass-nm-home")

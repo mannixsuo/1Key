@@ -64,24 +64,25 @@ compose.desktop {
 }
 
 val nativeHostDir = layout.buildDirectory.dir("native-host")
-val nativeHostMainClass = "com.mmsuo.intranetpass.desktop.NativeMessagingMainKt"
 val desktopMainClass = "com.mmsuo.intranetpass.desktop.MainKt"
+val nativeMessagingFlag = "--native-messaging"
 val packageNameValue = "IntranetPasswordAutofill"
 val packageVersionValue = "0.1.0"
 
 tasks.register<JavaExec>("runNativeMessagingHost") {
     group = "application"
-    description = "Run the Native Messaging host on stdin/stdout. Browsers launch this process."
+    description = "Run the desktop app in Native Messaging stdio mode (same MainKt entry)."
     dependsOn("compileKotlinJvm", ":shared:jvmJar")
     classpath = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles +
         files(kotlin.jvm().compilations.getByName("main").output.classesDirs)
-    mainClass.set(nativeHostMainClass)
+    mainClass.set(desktopMainClass)
+    args(nativeMessagingFlag)
     standardInput = System.`in`
 }
 
 tasks.register("prepareNativeHost") {
     group = "distribution"
-    description = "Write Native Messaging wrapper scripts and host manifests for Gradle development."
+    description = "Write Gradle-dev trampolines that launch MainKt with --native-messaging."
     dependsOn("compileKotlinJvm", ":shared:jvmJar")
     inputs.files(kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles)
     inputs.files(kotlin.jvm().compilations.getByName("main").output.classesDirs)
@@ -100,13 +101,13 @@ tasks.register("prepareNativeHost") {
             #!/usr/bin/env bash
             set -euo pipefail
             DIR="$(cd "$(dirname "${'$'}{BASH_SOURCE[0]}")" && pwd)"
-            JAVA_BIN="${'$'}{JAVA_HOME:+${'$'}JAVA_HOME/bin/}java"
             if [[ -n "${'$'}{JAVA_HOME:-}" ]]; then
               JAVA_BIN="${'$'}JAVA_HOME/bin/java"
             else
               JAVA_BIN="java"
             fi
-            exec "${'$'}JAVA_BIN" -cp "$(cat "${'$'}DIR/classpath.txt")" $nativeHostMainClass
+            # Same desktop MainKt entry; flag skips UI and speaks Native Messaging on stdio.
+            exec "${'$'}JAVA_BIN" -cp "$(cat "${'$'}DIR/classpath.txt")" $desktopMainClass $nativeMessagingFlag
             """.trimIndent() + "\n",
         )
         unixWrapper.setExecutable(true)
@@ -122,7 +123,7 @@ tasks.register("prepareNativeHost") {
               set JAVA_BIN=java
             )
             set /p CP=<"%DIR%classpath.txt"
-            "%JAVA_BIN%" -cp "%CP%" $nativeHostMainClass
+            "%JAVA_BIN%" -cp "%CP%" $desktopMainClass $nativeMessagingFlag
             """.trimIndent() + "\r\n",
         )
     }
@@ -310,7 +311,7 @@ val packageInstallDeb = tasks.register("packageInstallDeb") {
 
 tasks.register("packageInstallBundle") {
     group = "distribution"
-    description = "Build the current OS installer plus a portable zip that includes the packaged native host."
+    description = "Build the current OS installer plus a portable zip (desktop app + NM trampoline + extensions)."
     dependsOn("packageDistributionForCurrentOS", "packageInstallZip")
     if (OperatingSystem.current().isLinux) {
         dependsOn(packageInstallDeb)
@@ -334,71 +335,42 @@ fun copyInstallExtras(targetRoot: File) {
 fun injectLinuxNativeHost(image: File) {
     val launcher = File(image, "bin/$packageNameValue")
     check(launcher.isFile) { "Linux launcher is missing: ${launcher.absolutePath}" }
+    // Chromium cannot pass argv in the NM manifest; trampoline re-execs the same app.
     val host = File(image, "bin/intranetpass-nmh")
-    launcher.copyTo(host, overwrite = true)
+    host.writeText(unixPackagedHostTrampoline(launcherName = packageNameValue))
     host.setExecutable(true, false)
-
-    val sourceCfg = File(image, "lib/app/$packageNameValue.cfg")
-    check(sourceCfg.isFile) { "Linux launcher cfg is missing: ${sourceCfg.absolutePath}" }
-    File(image, "lib/app/intranetpass-nmh.cfg").writeText(rewriteMainClass(sourceCfg.readText()))
+    // Drop legacy separate-mainclass cfg from older builds if present.
+    File(image, "lib/app/intranetpass-nmh.cfg").delete()
 }
 
 fun injectWindowsNativeHost(image: File) {
-    val bat = File(image, "intranetpass-nmh.bat")
-    bat.writeText(windowsPackagedHostScript())
+    // Windows: register IntranetPasswordAutofill.exe directly (browser passes origin).
+    // Remove legacy dedicated host bat from older images so users are not confused.
+    File(image, "intranetpass-nmh.bat").delete()
+    val readme = File(image, "NATIVE-MESSAGING.txt")
+    readme.writeText(
+        """
+        Native Messaging uses the same desktop app:
+          $packageNameValue.exe
+        Browsers launch it briefly with the extension origin; the process relays to the
+        already-running UI over loopback and exits. You only need to start the desktop app.
+        """.trimIndent() + "\r\n",
+    )
 }
 
 fun injectMacOsNativeHost(appBundle: File) {
     val macosDir = File(appBundle, "Contents/MacOS")
     macosDir.mkdirs()
     val host = File(macosDir, "intranetpass-nmh")
-    host.writeText(macOsPackagedHostScript())
+    host.writeText(unixPackagedHostTrampoline(launcherName = packageNameValue))
     host.setExecutable(true, false)
 }
 
-fun rewriteMainClass(cfg: String): String {
-    val pattern = Regex("(?m)^app\\.mainclass=.*$")
-    check(pattern.containsMatchIn(cfg)) { "Launcher cfg does not declare app.mainclass" }
-    return pattern.replace(cfg, "app.mainclass=$nativeHostMainClass")
-}
-
-fun windowsPackagedHostScript(): String = """
-    @echo off
-    setlocal
-    set "DIR=%~dp0"
-    set "JAVA=%DIR%runtime\bin\java.exe"
-    if not exist "%JAVA%" (
-      if defined JAVA_HOME (
-        set "JAVA=%JAVA_HOME%\bin\java.exe"
-      ) else (
-        set "JAVA=java"
-      )
-    )
-    set "CP=%DIR%app\*"
-    "%JAVA%" -cp "%CP%" $nativeHostMainClass
-""".trimIndent().replace("\n", "\r\n") + "\r\n"
-
-fun macOsPackagedHostScript(): String = """
+fun unixPackagedHostTrampoline(launcherName: String): String = """
     #!/usr/bin/env bash
     set -euo pipefail
     DIR="$(cd "$(dirname "${'$'}{BASH_SOURCE[0]}")" && pwd)"
-    CONTENTS="$(cd "${'$'}DIR/.." && pwd)"
-    JAVA="${'$'}CONTENTS/runtime/Contents/Home/bin/java"
-    if [[ ! -x "${'$'}JAVA" ]]; then
-      if [[ -n "${'$'}{JAVA_HOME:-}" ]]; then
-        JAVA="${'$'}JAVA_HOME/bin/java"
-      else
-        JAVA="java"
-      fi
-    fi
-    shopt -s nullglob
-    jars=("${'$'}CONTENTS/app/"*.jar)
-    if [[ ${'$'}{#jars[@]} -eq 0 ]]; then
-      echo "intranetpass-nmh: cannot find application jars under ${'$'}CONTENTS/app" >&2
-      exit 1
-    fi
-    CP="${'$'}(IFS=:; echo "${'$'}{jars[*]}")"
-    exec "${'$'}JAVA" -cp "${'$'}CP" $nativeHostMainClass
+    exec "${'$'}DIR/$launcherName" $nativeMessagingFlag "${'$'}@"
 """.trimIndent() + "\n"
 
 fun installPointerText(os: OperatingSystem): String {
@@ -407,18 +379,15 @@ fun installPointerText(os: OperatingSystem): String {
         os.isMacOsX -> "IntranetPasswordAutofill.app"
         else -> "bin/IntranetPasswordAutofill"
     }
-    val register = when {
-        os.isWindows -> "powershell -ExecutionPolicy Bypass -File .\\register-native-host.ps1"
-        else -> "./register-native-host.sh"
-    }
     return """
         内网密码填充 — 安装包
 
-        1. 启动桌面应用：$start
-        2. 注册浏览器宿主：$register
-           也可以启动应用后，在「扩展」页点击注册。
-        3. 加载扩展：Chrome / Edge 加载 extensions/chromium；Firefox 临时加载 extensions/firefox/manifest.json。
-        4. 完整步骤见 docs/install.md。
+        1. 只启动桌面应用：$start
+           每次启动会自动把 Native Messaging 注册到同一桌面程序（Windows 为 .exe；
+           Linux / macOS 为指向该程序的 --native-messaging 短跳板）。
+           不必再单独启动任何宿主进程。
+        2. 加载扩展：Chrome / Edge 加载 extensions/chromium；Firefox 临时加载 extensions/firefox/manifest.json。
+        3. 完整步骤见 docs/install.md。
     """.trimIndent() + "\n"
 }
 

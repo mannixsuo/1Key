@@ -13,13 +13,23 @@ import kotlin.io.path.writeText
 
 /**
  * Current-user Native Messaging registration that points browsers at the
- * packaged host launcher (or the Gradle development wrapper).
+ * **desktop app binary** (Windows) or a thin trampoline that re-execs it with
+ * [--native-messaging] (Linux / macOS — Chromium cannot pass argv in the
+ * manifest). Gradle [prepareNativeHost] wrappers exist only for development.
  */
 object NativeHostRegistrar {
     const val DEFAULT_CHROME_EXTENSION_ID = "gnknchkoacddibpoppnalfhlbnlbhaon"
     const val DEFAULT_FIREFOX_EXTENSION_ID = "intranetpass@mmsuo"
-    const val HOST_FILE_UNIX = "intranetpass-nmh"
-    const val HOST_FILE_WINDOWS = "intranetpass-nmh.bat"
+    const val APP_FILE_UNIX = "IntranetPasswordAutofill"
+    const val APP_FILE_WINDOWS = "IntranetPasswordAutofill.exe"
+    /** Unix trampoline: `exec` of [APP_FILE_UNIX] with [NativeMessagingLaunch.FLAG]. */
+    const val HOST_TRAMPOLINE_UNIX = "intranetpass-nmh"
+    /** Dev-only Windows wrapper under `desktopApp/build/native-host/`. */
+    const val HOST_TRAMPOLINE_WINDOWS_DEV = "intranetpass-nmh.bat"
+    @Deprecated("Use HOST_TRAMPOLINE_UNIX", ReplaceWith("HOST_TRAMPOLINE_UNIX"))
+    const val HOST_FILE_UNIX = HOST_TRAMPOLINE_UNIX
+    @Deprecated("Use HOST_TRAMPOLINE_WINDOWS_DEV", ReplaceWith("HOST_TRAMPOLINE_WINDOWS_DEV"))
+    const val HOST_FILE_WINDOWS = HOST_TRAMPOLINE_WINDOWS_DEV
     const val NATIVE_HOST_ENV = "INTRANETPASS_NATIVE_HOST"
 
     data class Status(
@@ -46,9 +56,9 @@ object NativeHostRegistrar {
         val host = locateHost(osName, env, userHome, userDir, appPath)
         val registered = isRegistered(osName, userHome, env, runCommand)
         val detail = when {
-            host == null -> "未找到 Native Messaging 宿主。请先安装桌面应用，或在开发环境运行 prepareNativeHost。"
-            registered -> "已注册 ${BridgeProtocol.HOST_NAME}，宿主：$host"
-            else -> "已找到宿主 $host，尚未为当前用户注册。"
+            host == null -> "未找到桌面应用可执行文件。请先安装或启动桌面应用；开发环境可运行 prepareNativeHost。"
+            registered -> "已注册 ${BridgeProtocol.HOST_NAME}，指向桌面应用：$host"
+            else -> "已找到桌面应用 $host，尚未为当前用户注册。"
         }
         return Status(hostPath = host?.toString(), registered = registered, detail = detail)
     }
@@ -66,9 +76,9 @@ object NativeHostRegistrar {
         runCommand: (List<String>) -> Int = ::runProcess,
     ): Result {
         val host = locateHost(osName, env, userHome, userDir, appPath)
-            ?: return Result(false, "未找到 Native Messaging 宿主可执行文件。")
+            ?: return Result(false, "未找到桌面应用可执行文件（Native Messaging 与桌面应用共用同一入口）。")
         if (!host.exists()) {
-            return Result(false, "宿主路径不存在：$host")
+            return Result(false, "桌面应用路径不存在：$host")
         }
         ensureExecutable(host, osName)
 
@@ -124,49 +134,77 @@ object NativeHostRegistrar {
         env(NATIVE_HOST_ENV)?.takeIf { it.isNotBlank() }?.let { return Path.of(it) }
 
         val windows = osName.lowercase().contains("win")
-        val hostName = if (windows) HOST_FILE_WINDOWS else HOST_FILE_UNIX
         val candidates = mutableListOf<Path>()
 
         if (!appPath.isNullOrBlank()) {
             val launcher = Path.of(appPath).toAbsolutePath()
+            if (launcher.isRegularFile()) {
+                if (windows) {
+                    // Windows browsers append the extension origin; register the app exe itself.
+                    return launcher
+                }
+                // Unix: trampoline adds --native-messaging (manifests cannot pass argv).
+                launcher.parent?.resolve(HOST_TRAMPOLINE_UNIX)?.takeIf { it.isRegularFile() }?.let {
+                    return it
+                }
+                return launcher
+            }
             val launcherDir = launcher.parent
             if (launcherDir != null) {
-                candidates.add(launcherDir.resolve(hostName))
-                candidates.add(launcherDir.resolve("bin").resolve(hostName))
-                launcherDir.parent?.let { parent ->
-                    candidates.add(parent.resolve(hostName))
-                    candidates.add(parent.resolve("bin").resolve(hostName))
+                if (windows) {
+                    candidates.add(launcherDir.resolve(APP_FILE_WINDOWS))
+                } else {
+                    candidates.add(launcherDir.resolve(HOST_TRAMPOLINE_UNIX))
+                    candidates.add(launcherDir.resolve(APP_FILE_UNIX))
+                    candidates.add(launcherDir.resolve("bin").resolve(HOST_TRAMPOLINE_UNIX))
+                    candidates.add(launcherDir.resolve("bin").resolve(APP_FILE_UNIX))
                 }
             }
         }
 
         val cwd = Path.of(userDir.ifBlank { "." }).toAbsolutePath()
-        candidates.add(cwd.resolve("bin").resolve(hostName))
-        candidates.add(cwd.resolve(hostName))
-        candidates.add(cwd.resolve("desktopApp/build/native-host").resolve(hostName))
-        candidates.add(cwd.resolve("build/native-host").resolve(hostName))
-        cwd.parent?.let { parent ->
-            candidates.add(parent.resolve("desktopApp/build/native-host").resolve(hostName))
-        }
-
-        if (!windows) {
-            candidates.add(Path.of("/opt/intranetpasswordautofill/bin", HOST_FILE_UNIX))
-            candidates.add(Path.of(userHome, ".local/share/IntranetPasswordAutofill/bin", HOST_FILE_UNIX))
+        if (windows) {
+            candidates.add(cwd.resolve(APP_FILE_WINDOWS))
+            candidates.add(cwd.resolve("bin").resolve(APP_FILE_WINDOWS))
+            candidates.add(cwd.resolve("desktopApp/build/native-host").resolve(HOST_TRAMPOLINE_WINDOWS_DEV))
+            candidates.add(cwd.resolve("build/native-host").resolve(HOST_TRAMPOLINE_WINDOWS_DEV))
+            cwd.parent?.let { parent ->
+                candidates.add(parent.resolve("desktopApp/build/native-host").resolve(HOST_TRAMPOLINE_WINDOWS_DEV))
+            }
+            val localAppData = env("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
+            val programFiles = env("ProgramFiles")?.takeIf { it.isNotBlank() } ?: "C:\\Program Files"
+            if (localAppData != null) {
+                candidates.add(Path.of(localAppData, "IntranetPasswordAutofill", APP_FILE_WINDOWS))
+            }
+            candidates.add(Path.of(programFiles, "IntranetPasswordAutofill", APP_FILE_WINDOWS))
+        } else {
+            candidates.add(cwd.resolve("bin").resolve(HOST_TRAMPOLINE_UNIX))
+            candidates.add(cwd.resolve("bin").resolve(APP_FILE_UNIX))
+            candidates.add(cwd.resolve(HOST_TRAMPOLINE_UNIX))
+            candidates.add(cwd.resolve(APP_FILE_UNIX))
+            candidates.add(cwd.resolve("desktopApp/build/native-host").resolve(HOST_TRAMPOLINE_UNIX))
+            candidates.add(cwd.resolve("build/native-host").resolve(HOST_TRAMPOLINE_UNIX))
+            cwd.parent?.let { parent ->
+                candidates.add(parent.resolve("desktopApp/build/native-host").resolve(HOST_TRAMPOLINE_UNIX))
+            }
+            candidates.add(Path.of("/opt/intranetpasswordautofill/bin", HOST_TRAMPOLINE_UNIX))
+            candidates.add(Path.of("/opt/intranetpasswordautofill/bin", APP_FILE_UNIX))
+            candidates.add(Path.of(userHome, ".local/share/IntranetPasswordAutofill/bin", HOST_TRAMPOLINE_UNIX))
+            candidates.add(Path.of(userHome, ".local/share/IntranetPasswordAutofill/bin", APP_FILE_UNIX))
             if (osName.lowercase().contains("mac")) {
                 candidates.add(
                     Path.of(
                         "/Applications/IntranetPasswordAutofill.app/Contents/MacOS",
-                        HOST_FILE_UNIX,
+                        HOST_TRAMPOLINE_UNIX,
+                    ),
+                )
+                candidates.add(
+                    Path.of(
+                        "/Applications/IntranetPasswordAutofill.app/Contents/MacOS",
+                        APP_FILE_UNIX,
                     ),
                 )
             }
-        } else {
-            val localAppData = env("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
-            val programFiles = env("ProgramFiles")?.takeIf { it.isNotBlank() } ?: "C:\\Program Files"
-            if (localAppData != null) {
-                candidates.add(Path.of(localAppData, "IntranetPasswordAutofill", HOST_FILE_WINDOWS))
-            }
-            candidates.add(Path.of(programFiles, "IntranetPasswordAutofill", HOST_FILE_WINDOWS))
         }
 
         return candidates.firstOrNull { it.isRegularFile() }

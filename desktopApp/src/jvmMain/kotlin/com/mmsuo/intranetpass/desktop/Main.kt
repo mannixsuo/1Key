@@ -16,12 +16,20 @@ import androidx.compose.ui.window.rememberWindowState
 import com.mmsuo.intranetpass.App
 import com.mmsuo.intranetpass.desktop.ipc.LoopbackBridge
 import com.mmsuo.intranetpass.desktop.ipc.NativeHostRegistrar
+import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingHost
+import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingLaunch
 import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.vault.VaultSession
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    // Browser-launched host mode: no AWT / Compose — stdout is reserved for NM frames.
+    if (NativeMessagingLaunch.isNativeMessagingMode(args)) {
+        NativeMessagingHost.runStdio()
+        return
+    }
+
     // Best-effort AWT fontconfig patch (helps some AWT paths / tooltips). Windows tray
     // menus use Swing JPopupMenu — Compose Tray's AWT PopupMenu still shows □ for CJK.
     WindowsAwtChineseFontConfig.install()

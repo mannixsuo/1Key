@@ -6,8 +6,9 @@ import java.io.OutputStream
 import java.nio.file.Path
 
 /**
- * Browser-launched Native Messaging host. Forwards framed JSON to the running
- * desktop app over the pairing loopback. Secrets never leave the local machine.
+ * Stdio relay used when the desktop binary is browser-launched in Native
+ * Messaging mode. Forwards framed JSON to the already-running UI over the
+ * pairing loopback, then exits. Secrets never leave the local machine.
  */
 object NativeMessagingProxy {
     fun run(

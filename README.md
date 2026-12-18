@@ -83,13 +83,12 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 - 浏览器通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 查询解锁状态，并按当前 host 取回匹配的用户名和密码。
 - 保险库锁定时，凭据查询返回 `LOCKED`，响应中不含密码。桥接不访问外网。
 
-安装包注册使用打包后的宿主，而不是 Gradle 类路径包装脚本。Linux 宿主是 `bin/intranetpass-nmh`，Windows 是 `intranetpass-nmh.bat`。任选：
+Native Messaging 与桌面应用共用同一入口：Windows 清单指向 `IntranetPasswordAutofill.exe`；Linux / macOS 指向短跳板再 `exec` 同一程序 `--native-messaging`。每次启动桌面应用会自动注册。备用：
 
-- 启动应用后打开 **扩展**，点击注册
-- 运行安装目录中的 `register-native-host.sh` 或 `register-native-host.ps1`
-- 启动时加 `--register-native-host`
+- 应用内 **扩展** 页手动注册
+- 安装目录脚本或 `--register-native-host`
 
-开发环境仍可：
+开发环境：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
@@ -107,14 +106,14 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 
 默认扩展 ID 未改：Chrome / Edge `gnknchkoacddibpoppnalfhlbnlbhaon`，Firefox `intranetpass@mmsuo`。
 
-`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走同一宿主。扩展本身不读 `bridge.json`；桌面未注册宿主时无法取凭据。回环接口仍由 Native Messaging 宿主在本机转发。
+`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走同一桌面入口。扩展本身不读 `bridge.json`；未注册或桌面未运行时无法取凭据。回环接口由浏览器短暂拉起的同一程序在本机转发。
 
 ## 模块与包结构
 
 | 路径 | 用途 |
 | --- | --- |
 | `shared/` | 共享 KMP 模块：领域模型、加密、保险库、IPC 协议与 Compose UI |
-| `desktopApp/` | 桌面入口、窗口、Native Messaging 宿主入口、打包配置 |
+| `desktopApp/` | 桌面入口（含 `--native-messaging` / 浏览器 origin 模式）、窗口、打包配置 |
 | `shared/.../vault` | 保险库会话、落盘存储与凭据模型 |
 | `shared/.../crypto` | Argon2id + AES-GCM |
 | `shared/.../whitelist` | host 规范化（精确匹配，无通配） |
