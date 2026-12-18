@@ -6,11 +6,11 @@
 
 ## 传输
 
-1. **Native Messaging（优先）**  
-   浏览器短暂拉起**同一桌面应用**入口：Windows 为 `IntranetPasswordAutofill.exe`（识别扩展 origin 后进入 stdio 模式）；Linux / macOS 为 `intranetpass-nmh` 短跳板，再 `exec` 桌面程序 `--native-messaging`。开发环境是 `desktopApp/build/native-host/intranetpass-nmh`（同样调用 `MainKt --native-messaging`）。帧格式：4 字节小端长度 + UTF-8 JSON。该短生命周期进程把请求转到已在运行的桌面回环接口后退出——不是需要用户单独启动的第二个应用。
+1. **Native Messaging（首次握手 / 回退）**  
+   浏览器拉起**同一桌面应用**入口：Windows 为 `IntranetPasswordAutofill.exe`（识别扩展 origin 后进入 stdio 模式）；Linux / macOS 为 `intranetpass-nmh` 短跳板，再 `exec` 桌面程序 `--native-messaging`。开发环境是 `desktopApp/build/native-host/intranetpass-nmh`（同样调用 `MainKt --native-messaging`）。帧格式：4 字节小端长度 + UTF-8 JSON。该进程把请求转到已在运行的桌面回环接口。扩展 background 使用 `connectNative` **长连接**复用同一宿主进程；`ping` / `getStatus` 成功响应会附带 `loopbackHost` / `loopbackPort` / `loopbackToken` / `loopbackRpcPath`，供后续热路径使用。
 
-2. **Loopback 回退**  
-   桌面应用启动后监听 `127.0.0.1:<临时端口>`，路径 `POST /v1/rpc`。配对信息写在数据目录的 `bridge.json`：
+2. **Loopback（扩展热路径，优先）**  
+   桌面应用启动后监听 `127.0.0.1:<临时端口>`，路径 `POST /v1/rpc`。扩展在拿到 pairing 后直接 `fetch` 回环，避免每次填充冷启动 JVM。配对信息同时写在数据目录的 `bridge.json`（供 NM 子进程转发）：
 
    - Windows: `%APPDATA%\IntranetPasswordAutofill\bridge.json`
    - macOS: `~/Library/Application Support/IntranetPasswordAutofill/bridge.json`

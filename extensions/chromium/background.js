@@ -1,16 +1,30 @@
 /**
- * Service worker：扩展 ↔ Native Messaging 宿主的 RPC 门面。
- * content-inline / popup 发 `ipass.*` 消息到此；本文件再 sendNativeMessage 到桌面应用。
+ * Service worker：扩展 ↔ 桌面应用 RPC 门面。
+ *
+ * 延迟策略（避免每次填充冷启动完整 JVM）：
+ * 1. 优先用缓存的 loopback HTTP（首次 NM getStatus/ping 带回 pairing）；
+ * 2. 否则用 connectNative 长连接（同一宿主进程处理多条消息）；
+ * 3. popup / content 一律经本 SW，不再各自 sendNativeMessage。
+ *
  * Chromium / Firefox 共用同一逻辑（两边源文件保持同步）。
  */
 const ext = globalThis.browser ?? globalThis.chrome;
 const HOST_NAME = "com.mmsuo.intranetpass";
+const PAIRING_STORAGE_KEY = "intranetpassLoopbackPairing";
 
 const HOST_NOT_FOUND_MSG =
   "未找到本机宿主。请打开桌面应用 → 完整设置 → 浏览器 → 注册，然后重启浏览器。";
 const APP_UNAVAILABLE_MSG =
   "桌面应用未运行或已从托盘退出。请从托盘打开或重新启动。";
 const VAULT_LOCKED_MSG = "保险库已锁定。请先在桌面应用中解锁，再选择账号。";
+
+/** @type {{ host: string, port: number, token: string, rpcPath: string } | null} */
+let cachedPairing = null;
+/** @type {chrome.runtime.Port | null} */
+let nativePort = null;
+/** @type {Map<string, { resolve: (v: any) => void, reject: (e: Error) => void, timer: ReturnType<typeof setTimeout> }>} */
+const pendingNative = new Map();
+const NATIVE_RPC_TIMEOUT_MS = 20000;
 
 function nextId() {
   return `ext-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -46,32 +60,176 @@ function mapNativeError(rawMessage) {
   return text;
 }
 
+function pairingFromResponse(response) {
+  if (!response || typeof response.loopbackPort !== "number") return null;
+  if (!response.loopbackToken || typeof response.loopbackToken !== "string") return null;
+  if (response.appRunning === false) return null;
+  return {
+    host: typeof response.loopbackHost === "string" && response.loopbackHost
+      ? response.loopbackHost
+      : "127.0.0.1",
+    port: response.loopbackPort,
+    token: response.loopbackToken,
+    rpcPath:
+      typeof response.loopbackRpcPath === "string" && response.loopbackRpcPath
+        ? response.loopbackRpcPath
+        : "/v1/rpc",
+  };
+}
+
+function rememberPairing(response) {
+  const next = pairingFromResponse(response);
+  if (!next) return;
+  cachedPairing = next;
+  const store = ext.storage && ext.storage.session;
+  if (store && typeof store.set === "function") {
+    store.set({ [PAIRING_STORAGE_KEY]: next }).catch(() => {});
+  }
+}
+
+function clearPairing() {
+  cachedPairing = null;
+  const store = ext.storage && ext.storage.session;
+  if (store && typeof store.remove === "function") {
+    store.remove(PAIRING_STORAGE_KEY).catch(() => {});
+  }
+}
+
+async function loadPairingFromSession() {
+  if (cachedPairing) return cachedPairing;
+  const store = ext.storage && ext.storage.session;
+  if (!store || typeof store.get !== "function") return null;
+  try {
+    const bag = await store.get(PAIRING_STORAGE_KEY);
+    const value = bag && bag[PAIRING_STORAGE_KEY];
+    if (
+      value &&
+      typeof value.port === "number" &&
+      typeof value.token === "string" &&
+      value.token
+    ) {
+      cachedPairing = {
+        host: typeof value.host === "string" && value.host ? value.host : "127.0.0.1",
+        port: value.port,
+        token: value.token,
+        rpcPath: typeof value.rpcPath === "string" && value.rpcPath ? value.rpcPath : "/v1/rpc",
+      };
+      return cachedPairing;
+    }
+  } catch (_error) {
+    // session storage optional
+  }
+  return null;
+}
+
+function rejectAllPending(error) {
+  for (const [, waiter] of pendingNative) {
+    clearTimeout(waiter.timer);
+    waiter.reject(error);
+  }
+  pendingNative.clear();
+}
+
+function ensureNativePort() {
+  if (nativePort) return nativePort;
+  const port = ext.runtime.connectNative(HOST_NAME);
+  nativePort = port;
+  port.onMessage.addListener((message) => {
+    const requestId = message && message.requestId;
+    if (typeof requestId !== "string") return;
+    const waiter = pendingNative.get(requestId);
+    if (!waiter) return;
+    pendingNative.delete(requestId);
+    clearTimeout(waiter.timer);
+    rememberPairing(message);
+    waiter.resolve(message);
+  });
+  port.onDisconnect.addListener(() => {
+    const raw =
+      (ext.runtime.lastError && ext.runtime.lastError.message) ||
+      "Native Messaging disconnected";
+    nativePort = null;
+    rejectAllPending(
+      Object.assign(new Error(mapNativeError(raw)), { nativeUnavailable: true }),
+    );
+  });
+  return port;
+}
+
+function rpcNative(type, extra) {
+  return new Promise((resolve, reject) => {
+    const requestId = nextId();
+    const request = { type, requestId, ...(extra || {}) };
+    const timer = setTimeout(() => {
+      if (!pendingNative.has(requestId)) return;
+      pendingNative.delete(requestId);
+      const failure = new Error(HOST_NOT_FOUND_MSG);
+      failure.nativeUnavailable = true;
+      reject(failure);
+    }, NATIVE_RPC_TIMEOUT_MS);
+    pendingNative.set(requestId, { resolve, reject, timer });
+    try {
+      ensureNativePort().postMessage(request);
+    } catch (error) {
+      pendingNative.delete(requestId);
+      clearTimeout(timer);
+      nativePort = null;
+      const failure = new Error(mapNativeError(error && error.message));
+      failure.nativeUnavailable = true;
+      reject(failure);
+    }
+  });
+}
+
+async function rpcLoopback(pairing, type, extra) {
+  const request = { type, requestId: nextId(), ...(extra || {}) };
+  const url = `http://${pairing.host}:${pairing.port}${pairing.rpcPath}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-IntranetPass-Token": pairing.token,
+    },
+    body: JSON.stringify(request),
+  });
+  if (response.status === 401) {
+    clearPairing();
+    throw new Error(APP_UNAVAILABLE_MSG);
+  }
+  if (!response.ok) {
+    throw new Error(`Loopback bridge HTTP ${response.status}`);
+  }
+  const json = await response.json();
+  rememberPairing(json);
+  return json;
+}
+
 /**
- * 单次 Native Messaging RPC。失败统一带 nativeUnavailable，供上层展示安装引导而非裸英文。
+ * 优先 loopback（热路径），失败再 connectNative（可多消息复用同一 JVM）。
  * @param {string} type BridgeProtocol 请求 type（如 lookupCredentials）
  * @param {object} [extra] 其余字段（host / id / username …）
  */
 async function rpc(type, extra) {
-  const request = { type, requestId: nextId(), ...(extra || {}) };
-  let response;
+  const pairing = (await loadPairingFromSession()) || cachedPairing;
+  if (pairing) {
+    try {
+      return await rpcLoopback(pairing, type, extra);
+    } catch (_error) {
+      clearPairing();
+      // fall through to Native Messaging
+    }
+  }
+
   try {
-    response = await ext.runtime.sendNativeMessage(HOST_NAME, request);
+    return await rpcNative(type, extra);
   } catch (error) {
-    const failure = new Error(mapNativeError(error && error.message));
-    failure.nativeUnavailable = true;
+    const failure = error instanceof Error ? error : new Error(HOST_NOT_FOUND_MSG);
+    if (!failure.nativeUnavailable) {
+      failure.nativeUnavailable = true;
+      failure.message = mapNativeError(failure.message);
+    }
     throw failure;
   }
-  if (ext.runtime.lastError) {
-    const failure = new Error(mapNativeError(ext.runtime.lastError.message));
-    failure.nativeUnavailable = true;
-    throw failure;
-  }
-  if (!response) {
-    const failure = new Error(HOST_NOT_FOUND_MSG);
-    failure.nativeUnavailable = true;
-    throw failure;
-  }
-  return response;
 }
 
 /** 先 getStatus：应用未跑 / 库锁定则短路，避免 lookup 泄露半截错误。 */
@@ -87,6 +245,7 @@ async function ensureUnlocked() {
   }
 
   if (status.appRunning === false || status.code === "APP_UNAVAILABLE") {
+    clearPairing();
     return {
       ok: false,
       message:
@@ -116,6 +275,7 @@ async function lookupForHost(host) {
   }
 
   if (lookup.code === "APP_UNAVAILABLE" || lookup.appRunning === false) {
+    clearPairing();
     return { ok: false, message: APP_UNAVAILABLE_MSG };
   }
   if (lookup.type === "error" && lookup.code === "LOCKED") {
@@ -144,6 +304,7 @@ function mapMutationFailure(response) {
     return { ok: false, code: "LOCKED", message: VAULT_LOCKED_MSG };
   }
   if (response.code === "APP_UNAVAILABLE" || response.appRunning === false) {
+    clearPairing();
     return { ok: false, message: APP_UNAVAILABLE_MSG };
   }
   if (response.code === "INVALID_HOST") {
@@ -207,6 +368,32 @@ async function mutateCredential(rpcType, payload) {
 ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message.type !== "string") {
     return false;
+  }
+
+  if (message.type === "ipass.rpc") {
+    const rpcType = typeof message.rpcType === "string" ? message.rpcType : "";
+    if (!rpcType) {
+      sendResponse({ type: "error", ok: false, message: "缺少 rpcType。" });
+      return false;
+    }
+    const payload = {};
+    if (typeof message.host === "string") payload.host = message.host;
+    if (typeof message.id === "string") payload.id = message.id;
+    if (typeof message.title === "string") payload.title = message.title;
+    if (typeof message.username === "string") payload.username = message.username;
+    if (typeof message.password === "string") payload.password = message.password;
+    rpc(rpcType, payload)
+      .then((result) => sendResponse(result))
+      .catch((error) => {
+        sendResponse({
+          type: "error",
+          ok: false,
+          code: "APP_UNAVAILABLE",
+          message: error && error.message ? error.message : HOST_NOT_FOUND_MSG,
+          nativeUnavailable: !!(error && error.nativeUnavailable),
+        });
+      });
+    return true;
   }
 
   if (message.type === "ipass.lookup") {

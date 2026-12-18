@@ -65,8 +65,8 @@
     }
   ],
   "responses": {
-    "pong": ["requestId", "unlocked", "appRunning"],
-    "status": ["requestId", "unlocked", "appRunning"],
+    "pong": ["requestId", "unlocked", "appRunning", "loopbackHost?", "loopbackPort?", "loopbackToken?", "loopbackRpcPath?"],
+    "status": ["requestId", "unlocked", "appRunning", "loopbackHost?", "loopbackPort?", "loopbackToken?", "loopbackRpcPath?"],
     "credentials": ["requestId", "unlocked", "allowed", "host", "normalizedHost", "credentials[]"],
     "credentialSaved": ["requestId", "unlocked", "host", "normalizedHost", "credential", "credentials[]"],
     "credentialDeleted": ["requestId", "unlocked", "appRunning"],
