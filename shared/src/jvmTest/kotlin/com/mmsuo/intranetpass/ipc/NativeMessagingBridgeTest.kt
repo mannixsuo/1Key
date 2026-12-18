@@ -46,6 +46,10 @@ class NativeMessagingBridgeTest {
             val ping = rpc(server.pairing, pingJson("p1"))
             assertEquals(BridgeProtocol.TYPE_PONG, ping.type)
             assertEquals(true, ping.unlocked)
+            assertEquals(server.pairing.port, ping.loopbackPort)
+            assertEquals(server.pairing.token, ping.loopbackToken)
+            assertEquals(server.pairing.host, ping.loopbackHost)
+            assertEquals(server.pairing.rpcPath, ping.loopbackRpcPath)
 
             val matched = rpc(
                 server.pairing,
@@ -104,6 +108,72 @@ class NativeMessagingBridgeTest {
             val response = BridgeJson.decodeResponse(responseJson!!)
             assertEquals(true, response.allowed)
             assertEquals("alice", response.credentials?.single()?.username)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun warmLoopbackRpcStaysSubSecondAfterHandshake() {
+        val dataDir = Files.createTempDirectory("intranet-pass-warm")
+        val session = unlockedSession(dataDir.resolve("vault.ipvault"))
+        val server = LoopbackBridgeServer.start(session, dataDir)
+        try {
+            val handshake = rpc(server.pairing, pingJson("warm-0"))
+            assertEquals(server.pairing.token, handshake.loopbackToken)
+
+            val started = System.nanoTime()
+            repeat(8) { index ->
+                val lookup = rpc(
+                    server.pairing,
+                    BridgeJson.encodeRequest(
+                        BridgeRequest(
+                            BridgeProtocol.TYPE_LOOKUP_CREDENTIALS,
+                            "warm-$index",
+                            host = "portal.intranet.local",
+                        ),
+                    ),
+                )
+                assertEquals("alice", lookup.credentials?.single()?.username)
+            }
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+            // Cold JVM NM host is ~seconds; warm loopback must stay well under 1s for 8 RPCs.
+            assertTrue(elapsedMs < 1_000, "warm loopback 8 RPCs took ${elapsedMs}ms")
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun nativeMessagingProxyKeepsServingMultipleFramedMessages() {
+        val dataDir = Files.createTempDirectory("intranet-pass-nmh-multi")
+        val session = unlockedSession(dataDir.resolve("vault.ipvault"))
+        val server = LoopbackBridgeServer.start(session, dataDir)
+        try {
+            val stdin = ByteArrayOutputStream()
+            NativeMessagingFraming.writeMessage(stdin, pingJson("m1"))
+            NativeMessagingFraming.writeMessage(
+                stdin,
+                BridgeJson.encodeRequest(
+                    BridgeRequest(BridgeProtocol.TYPE_LOOKUP_CREDENTIALS, "m2", host = "portal.intranet.local"),
+                ),
+            )
+            val stdout = ByteArrayOutputStream()
+            NativeMessagingProxy.run(
+                input = ByteArrayInputStream(stdin.toByteArray()),
+                output = stdout,
+                dataDir = dataDir,
+                errorLog = {},
+            )
+            val stream = ByteArrayInputStream(stdout.toByteArray())
+            val first = BridgeJson.decodeResponse(NativeMessagingFraming.readMessage(stream)!!)
+            val second = BridgeJson.decodeResponse(NativeMessagingFraming.readMessage(stream)!!)
+            assertEquals(BridgeProtocol.TYPE_PONG, first.type)
+            assertEquals(server.pairing.port, first.loopbackPort)
+            assertEquals(server.pairing.token, first.loopbackToken)
+            assertEquals(true, second.allowed)
+            assertEquals("alice", second.credentials?.single()?.username)
+            assertNull(second.loopbackToken)
         } finally {
             server.stop()
         }

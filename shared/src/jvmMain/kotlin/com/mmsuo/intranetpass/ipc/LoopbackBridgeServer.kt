@@ -50,7 +50,7 @@ class LoopbackBridgeServer private constructor(
             val pairingFile = BridgePairingStore.write(dataDir, pairing)
 
             server.createContext(BridgeProtocol.RPC_PATH) { exchange ->
-                handleRpc(exchange, handler, token)
+                handleRpc(exchange, handler, pairing)
             }
             server.executor = Executors.newCachedThreadPool { runnable ->
                 Thread(runnable, "intranetpass-loopback").apply { isDaemon = true }
@@ -62,7 +62,7 @@ class LoopbackBridgeServer private constructor(
         private fun handleRpc(
             exchange: HttpExchange,
             handler: BridgeRpcHandler,
-            token: String,
+            pairing: BridgePairing,
         ) {
             try {
                 addCors(exchange)
@@ -81,7 +81,7 @@ class LoopbackBridgeServer private constructor(
                 }
                 // 常量时间比较 pairing token，避免侧信道；缺失/错误一律 401。
                 val presented = presentedToken(exchange)
-                if (presented == null || !tokensEqual(presented, token)) {
+                if (presented == null || !tokensEqual(presented, pairing.token)) {
                     writeJson(
                         exchange,
                         401,
@@ -102,7 +102,7 @@ class LoopbackBridgeServer private constructor(
                     writeJson(exchange, 413, errorJson("too-large", "Request too large"))
                     return
                 }
-                val response = handler.handleJson(body)
+                val response = enrichWithLoopbackHint(handler.handleJson(body), pairing)
                 writeJson(exchange, 200, BridgeJson.encodeResponse(response))
             } catch (failure: Exception) {
                 runCatching {
@@ -123,6 +123,26 @@ class LoopbackBridgeServer private constructor(
             } finally {
                 exchange.close()
             }
+        }
+
+        /**
+         * Attach loopback pairing to ping/status so the extension can switch to
+         * direct HTTP after the first (cold) Native Messaging hop.
+         */
+        internal fun enrichWithLoopbackHint(
+            response: BridgeResponse,
+            pairing: BridgePairing,
+        ): BridgeResponse {
+            if (response.type != BridgeProtocol.TYPE_PONG && response.type != BridgeProtocol.TYPE_STATUS) {
+                return response
+            }
+            if (response.appRunning == false) return response
+            return response.copy(
+                loopbackHost = pairing.host,
+                loopbackPort = pairing.port,
+                loopbackToken = pairing.token,
+                loopbackRpcPath = pairing.rpcPath,
+            )
         }
 
         private fun presentedToken(exchange: HttpExchange): String? {

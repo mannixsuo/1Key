@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "内网密码填充",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "在登录框旁点击图标，或使用工具栏，按当前站点 host 匹配凭据并填充或复制用户名和密码。凭据只向本机桌面应用查询。",
-  "permissions": ["nativeMessaging", "activeTab", "scripting"],
-  "host_permissions": ["http://*/*", "https://*/*"],
+  "permissions": ["nativeMessaging", "activeTab", "scripting", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*", "http://127.0.0.1/*"],
   "background": {
     "scripts": ["background.js"]
   },

@@ -2,7 +2,7 @@
 
 扩展是薄客户端：在登录框旁显示小图标，或通过工具栏弹出页，在用户点击后才向本机桌面应用查询解锁状态与当前 host 的凭据，然后只填充用户名和密码框。页面加载时不会自动填入密钥。
 
-宿主名、请求字段和错误码仍以 [`ipc-bridge.md`](ipc-bridge.md) 与 [`../ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json) 为准。扩展通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 访问桌面回环桥接，不把密码发到外网。
+宿主名、请求字段和错误码仍以 [`ipc-bridge.md`](ipc-bridge.md) 与 [`../ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json) 为准。扩展 background 经 Native Messaging 宿主 `com.mmsuo.intranetpass` 做首次握手后，优先走本机回环 HTTP（避免每次填充冷启 JVM），不把密码发到外网。
 
 ## 目录
 

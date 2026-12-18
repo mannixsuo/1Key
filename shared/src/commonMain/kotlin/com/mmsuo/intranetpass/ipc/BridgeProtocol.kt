@@ -73,4 +73,13 @@ data class BridgeResponse(
     val credential: BridgeCredential? = null,
     val code: String? = null,
     val message: String? = null,
+    /**
+     * Warm-path hint for browser extensions: after one Native Messaging handshake,
+     * call loopback HTTP directly and avoid relaunching the JVM host each fill.
+     * Only present on successful ping/status when the UI loopback is up.
+     */
+    val loopbackHost: String? = null,
+    val loopbackPort: Int? = null,
+    val loopbackToken: String? = null,
+    val loopbackRpcPath: String? = null,
 )

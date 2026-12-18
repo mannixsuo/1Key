@@ -4,7 +4,6 @@
  * 与 content-inline 共用同一桌面 RPC 契约；Chromium / Firefox 源文件保持同步。
  */
 const ext = globalThis.browser ?? globalThis.chrome;
-const HOST_NAME = "com.mmsuo.intranetpass";
 
 const HOST_NOT_FOUND_MSG =
   "未找到本机宿主。请打开桌面应用 → 完整设置 → 浏览器 → 注册，然后重启浏览器。";
@@ -35,10 +34,6 @@ let lastCredential = null;
 let editingId = null;
 let toastTimer = 0;
 let vaultReady = false;
-
-function nextId() {
-  return `ext-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
 
 function setStatus(message, kind) {
   statusEl.textContent = message;
@@ -175,11 +170,17 @@ function mapRpcFailure(response) {
   return response.message ? mapNativeError(response.message) : "操作失败。";
 }
 
+/**
+ * 经 background 热路径 RPC（loopback / 长连接 NM），避免 popup 每次 sendNativeMessage 冷启 JVM。
+ */
 async function rpc(type, extra) {
-  const request = { type, requestId: nextId(), ...(extra || {}) };
   let response;
   try {
-    response = await ext.runtime.sendNativeMessage(HOST_NAME, request);
+    response = await ext.runtime.sendMessage({
+      type: "ipass.rpc",
+      rpcType: type,
+      ...(extra || {}),
+    });
   } catch (error) {
     const failure = new Error(mapNativeError(error && error.message));
     failure.nativeUnavailable = true;
@@ -192,6 +193,11 @@ async function rpc(type, extra) {
   }
   if (!response) {
     const failure = new Error(HOST_NOT_FOUND_MSG);
+    failure.nativeUnavailable = true;
+    throw failure;
+  }
+  if (response.nativeUnavailable || (response.type === "error" && response.code === "APP_UNAVAILABLE")) {
+    const failure = new Error(mapNativeError(response.message || HOST_NOT_FOUND_MSG));
     failure.nativeUnavailable = true;
     throw failure;
   }

@@ -106,7 +106,7 @@ Native Messaging 与桌面应用共用同一入口：Windows 清单指向 `Intra
 
 默认扩展 ID 未改：Chrome / Edge `gnknchkoacddibpoppnalfhlbnlbhaon`，Firefox `intranetpass@mmsuo`。
 
-`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走同一桌面入口。扩展本身不读 `bridge.json`；未注册或桌面未运行时无法取凭据。回环接口由浏览器短暂拉起的同一程序在本机转发。
+`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走同一桌面入口：background 用 `connectNative` 长连接，并在首次 `getStatus` 后优先走本机回环 HTTP（pairing 由状态响应下发，不读 `bridge.json`）。未注册或桌面未运行时无法取凭据。
 
 ## 模块与包结构
 
