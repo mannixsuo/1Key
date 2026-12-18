@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "内网密码填充",
-  "version": "0.2.0",
-  "description": "点击图标后，按当前站点 host 匹配凭据并填充用户名和密码。凭据只向本机桌面应用查询。",
+  "version": "0.3.0",
+  "description": "在登录框旁点击图标，或使用工具栏，按当前站点 host 匹配凭据并填充用户名和密码。凭据只向本机桌面应用查询。",
   "permissions": ["nativeMessaging", "activeTab", "scripting"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "scripts": ["background.js"]
   },
@@ -23,6 +24,14 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content-fill.js", "content-inline.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "intranetpass@mmsuo",

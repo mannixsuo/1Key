@@ -50,11 +50,21 @@
     return CONFIRM_HINT.test(blobOf(element));
   }
 
+  /** All visible login password fields (excludes confirm / new-password). Used for in-page icons. */
+  function allLoginPasswordFields() {
+    return [...document.querySelectorAll('input[type="password"]')]
+      .filter(isVisible)
+      .filter((field) => !isConfirmOrNewPassword(field));
+  }
+
+  /**
+   * Preferred fill targets for toolbar fill: prefer autocomplete=current-password when present,
+   * otherwise every login password field.
+   */
   function passwordFields() {
-    const fields = [...document.querySelectorAll('input[type="password"]')].filter(isVisible);
+    const fields = allLoginPasswordFields();
     const current = fields.filter((field) => (field.autocomplete || "").toLowerCase() === "current-password");
-    const usable = (current.length ? current : fields).filter((field) => !isConfirmOrNewPassword(field));
-    return usable.length ? usable : fields.filter((field) => !isConfirmOrNewPassword(field));
+    return current.length ? current : fields;
   }
 
   function isUsernameCandidate(element) {
@@ -82,14 +92,20 @@
 
   function nearbyInputs(passwordInput) {
     const form = passwordInput.form || passwordInput.closest("form");
-    const scope = form || document;
-    const inputs = [...scope.querySelectorAll("input")];
-    if (form) return inputs;
+    if (form) return [...form.querySelectorAll("input")];
 
     const all = [...document.querySelectorAll("input")];
     const index = all.indexOf(passwordInput);
-    if (index < 0) return inputs;
-    const start = Math.max(0, index - 8);
+    if (index < 0) return [];
+    // Without a form, stop at the previous password field so SPA blocks do not steal
+    // an earlier login's username (e.g. late-injected second login on the same page).
+    let start = Math.max(0, index - 8);
+    for (let i = index - 1; i >= start; i -= 1) {
+      if ((all[i].type || "").toLowerCase() === "password") {
+        start = i + 1;
+        break;
+      }
+    }
     return all.slice(start, index + 1);
   }
 
@@ -175,9 +191,8 @@
     notifyFilled(element);
   }
 
-  function fillLogin(username, password) {
-    const passwords = passwordFields();
-    if (!passwords.length) {
+  function fillPair(usernameInput, passwordInput, username, password) {
+    if (!passwordInput) {
       return {
         ok: false,
         filledUsername: false,
@@ -185,8 +200,6 @@
         reason: "no-password-field",
       };
     }
-    const passwordInput = passwords[0];
-    const usernameInput = findUsername(passwordInput);
     let filledUsername = false;
     if (usernameInput && typeof username === "string") {
       setNativeValue(usernameInput, username);
@@ -203,5 +216,34 @@
     };
   }
 
+  function fillLogin(username, password, passwordInput) {
+    const target =
+      passwordInput && passwordInput.isConnected ? passwordInput : passwordFields()[0] || null;
+    if (!target) {
+      return {
+        ok: false,
+        filledUsername: false,
+        filledPassword: false,
+        reason: "no-password-field",
+      };
+    }
+    return fillPair(findUsername(target), target, username, password);
+  }
+
+  function loginPairs() {
+    return allLoginPasswordFields().map((passwordInput) => ({
+      passwordInput,
+      usernameInput: findUsername(passwordInput),
+    }));
+  }
+
   globalThis.intranetPassFill = fillLogin;
+  globalThis.intranetPassDetect = {
+    passwordFields,
+    allLoginPasswordFields,
+    findUsername,
+    loginPairs,
+    isVisible,
+    fillPair,
+  };
 })();

@@ -1,8 +1,8 @@
 # 内网密码填充
 
-面向内网站点的本地密码管理器。桌面端保管加密保险库；浏览器扩展在用户点击图标后，按当前页 host 与凭据站点精确匹配后填充用户名和密码。
+面向内网站点的本地密码管理器。桌面端保管加密保险库；浏览器扩展在用户点击工具栏或登录框旁图标后，按当前页 host 与凭据站点精确匹配后填充用户名和密码。
 
-本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击图标后填充用户名和密码。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。安装、注册宿主和加载扩展见 [`docs/install.md`](docs/install.md)。
+本仓库包含 **Kotlin Multiplatform + Compose Multiplatform 桌面应用**（解锁、凭据 CRUD、加密导入导出、Native Messaging / 本机回环桥接）以及 **Chrome / Edge / Firefox 扩展**。扩展只在用户点击后填充用户名和密码（不在页面加载时自动填入）。协议见 [`docs/ipc-bridge.md`](docs/ipc-bridge.md) 与 [`ipc/native-messaging-protocol.json`](ipc/native-messaging-protocol.json)。安装、注册宿主和加载扩展见 [`docs/install.md`](docs/install.md)。
 
 ## 环境
 
@@ -137,7 +137,7 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 - 导入导出已接通。
 - 桌面应用运行时启动回环桥接；浏览器注册 Native Messaging 宿主后，可由宿主转发 ping 和凭据查询。
 - 安装包内的宿主使用自带运行时。桌面应用每次启动会自动为当前用户注册；应用 **扩展** 页、安装目录脚本和应用启动参数仍可作为备用。
-- 点击 Chrome / Edge / Firefox 扩展图标后，仅在已解锁且当前 host 有匹配凭据时填充用户名和密码。页面加载不会填充。
+- 点击 Chrome / Edge / Firefox 工具栏图标或登录框旁图标后，仅在已解锁且当前 host 有匹配凭据时填充用户名和密码。页面加载不会填充。
 
 ## 验证建议
 
@@ -152,4 +152,4 @@ INTRANETPASS_DATA_DIR=/tmp/intranet-pass-verify ./gradlew :desktopApp:run
 4. 导出加密备份，清空或换目录后解锁并导入，确认凭据恢复。
 5. 导出明文 JSON，确认文件标明明文且包含密码；再导入应写回加密保险库。
 6. 启动桌面应用后确认数据目录出现 `bridge.json`，底栏显示回环端口。锁定保险库后，凭据查询应失败。
-7. 按 [`docs/install.md`](docs/install.md) 安装、注册宿主并加载扩展。已保存凭据的登录页点击图标后应填入用户名和密码；锁定或无匹配凭据时应提示且不填充。
+7. 按 [`docs/install.md`](docs/install.md) 安装、注册宿主并加载扩展。已保存凭据的登录页点击框旁或工具栏图标后应填入用户名和密码；锁定或无匹配凭据时应提示且不填充。
