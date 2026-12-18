@@ -32,7 +32,7 @@ class NativeMessagingBridgeTest {
     }
 
     @Test
-    fun loopbackRequiresTokenAndEnforcesWhitelist() {
+    fun loopbackRequiresTokenAndMatchesCredentialHost() {
         val dataDir = Files.createTempDirectory("intranet-pass-bridge")
         val session = unlockedSession(dataDir.resolve("vault.ipvault"))
         val server = LoopbackBridgeServer.start(session, dataDir)
@@ -47,24 +47,24 @@ class NativeMessagingBridgeTest {
             assertEquals(BridgeProtocol.TYPE_PONG, ping.type)
             assertEquals(true, ping.unlocked)
 
-            val allowed = rpc(
+            val matched = rpc(
                 server.pairing,
                 BridgeJson.encodeRequest(
                     BridgeRequest(BridgeProtocol.TYPE_LOOKUP_CREDENTIALS, "l1", host = "portal.intranet.local"),
                 ),
             )
-            assertEquals(true, allowed.allowed)
-            assertEquals("s3cret-value", allowed.credentials?.single()?.password)
+            assertEquals(true, matched.allowed)
+            assertEquals("s3cret-value", matched.credentials?.single()?.password)
 
-            val blocked = rpc(
+            val noMatch = rpc(
                 server.pairing,
                 BridgeJson.encodeRequest(
                     BridgeRequest(BridgeProtocol.TYPE_LOOKUP_CREDENTIALS, "l2", host = "evil.example"),
                 ),
             )
-            assertEquals(false, blocked.allowed)
-            assertTrue(blocked.credentials.isNullOrEmpty())
-            assertFalse(BridgeJson.encodeResponse(blocked).contains("s3cret-value"))
+            assertEquals(true, noMatch.allowed)
+            assertTrue(noMatch.credentials.isNullOrEmpty())
+            assertFalse(BridgeJson.encodeResponse(noMatch).contains("s3cret-value"))
 
             session.lock()
             val locked = rpc(
@@ -131,7 +131,6 @@ class NativeMessagingBridgeTest {
     private fun unlockedSession(vaultFile: java.nio.file.Path): VaultSession {
         val session = VaultSession(JvmVaultStore(vaultFile, createKdfParams = KdfParams.test))
         session.unlock("pw").getOrThrow()
-        session.addWhitelistHost("portal.intranet.local").getOrThrow()
         session.upsertCredential(
             Credential(
                 id = "cred-1",

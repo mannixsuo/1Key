@@ -56,7 +56,6 @@ object NativeMessagingProxy {
                 ok = true,
                 unlocked = false,
                 appRunning = false,
-                whitelistCount = 0,
                 message = message,
             )
         }

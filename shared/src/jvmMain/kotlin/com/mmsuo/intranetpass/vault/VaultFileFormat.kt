@@ -48,7 +48,6 @@ internal data class VaultKdfRecord(
 internal data class VaultPayload(
     val version: Int = 1,
     val credentials: List<CredentialRecord> = emptyList(),
-    val whitelist: List<String> = emptyList(),
 )
 
 @Serializable
@@ -67,7 +66,6 @@ internal data class PlaintextExport(
     val plaintext: Boolean = true,
     val warning: String = PLAINTEXT_WARNING,
     val credentials: List<CredentialRecord> = emptyList(),
-    val whitelist: List<String> = emptyList(),
 ) {
     companion object {
         const val PLAINTEXT_FORMAT = "intranetpass.plaintext"
@@ -79,19 +77,16 @@ internal fun VaultSnapshot.toPayload(): VaultPayload = VaultPayload(
     credentials = credentials.map {
         CredentialRecord(it.id, it.title, it.host, it.username, it.password)
     },
-    whitelist = whitelist,
 )
 
 internal fun VaultPayload.toSnapshot(): VaultSnapshot = VaultSnapshot(
     credentials = credentials.map {
         Credential(it.id, it.title, it.host, it.username, it.password)
     },
-    whitelist = whitelist,
 )
 
 internal fun VaultSnapshot.toPlaintextExport(): PlaintextExport = PlaintextExport(
     credentials = toPayload().credentials,
-    whitelist = whitelist,
 )
 
 @OptIn(ExperimentalEncodingApi::class)

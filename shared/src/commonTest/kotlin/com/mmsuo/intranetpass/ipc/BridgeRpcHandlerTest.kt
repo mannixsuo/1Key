@@ -26,35 +26,10 @@ class BridgeRpcHandlerTest {
         val unlocked = handler.handle(BridgeRequest(BridgeProtocol.TYPE_GET_STATUS, "r2"))
         assertEquals(BridgeProtocol.TYPE_STATUS, unlocked.type)
         assertEquals(true, unlocked.unlocked)
-        assertEquals(1, unlocked.whitelistCount)
     }
 
     @Test
-    fun whitelistCheckUsesExactHostAndHidesListWhenLocked() {
-        val session = unlockedSession()
-        val handler = BridgeRpcHandler(session)
-
-        val allowed = handler.handle(
-            BridgeRequest(BridgeProtocol.TYPE_CHECK_WHITELIST, "w1", host = "https://Portal.Intranet.Local:8443"),
-        )
-        assertEquals(true, allowed.allowed)
-        assertEquals("portal.intranet.local", allowed.normalizedHost)
-
-        val subdomain = handler.handle(
-            BridgeRequest(BridgeProtocol.TYPE_CHECK_WHITELIST, "w2", host = "app.portal.intranet.local"),
-        )
-        assertEquals(false, subdomain.allowed)
-
-        session.lock()
-        val locked = handler.handle(
-            BridgeRequest(BridgeProtocol.TYPE_CHECK_WHITELIST, "w3", host = "portal.intranet.local"),
-        )
-        assertEquals(false, locked.unlocked)
-        assertEquals(false, locked.allowed)
-    }
-
-    @Test
-    fun lookupRequiresUnlockAndWhitelist() {
+    fun lookupRequiresUnlockAndExactHostMatch() {
         val session = unlockedSession()
         val handler = BridgeRpcHandler(session)
 
@@ -66,18 +41,18 @@ class BridgeRpcHandlerTest {
         assertEquals("alice", match.credentials?.single()?.username)
         assertEquals("s3cret-value", match.credentials?.single()?.password)
 
-        val blocked = handler.handle(
+        val noMatch = handler.handle(
             BridgeRequest(BridgeProtocol.TYPE_LOOKUP_CREDENTIALS, "c2", host = "other.intranet.local"),
         )
-        assertEquals(true, blocked.ok)
-        assertEquals(false, blocked.allowed)
-        assertTrue(blocked.credentials.isNullOrEmpty())
-        assertFalse(BridgeJson.encodeResponse(blocked).contains("s3cret-value"))
+        assertEquals(true, noMatch.ok)
+        assertEquals(true, noMatch.allowed)
+        assertTrue(noMatch.credentials.isNullOrEmpty())
+        assertFalse(BridgeJson.encodeResponse(noMatch).contains("s3cret-value"))
 
         val subdomain = handler.handle(
             BridgeRequest(BridgeProtocol.TYPE_LOOKUP_CREDENTIALS, "c3", host = "app.portal.intranet.local"),
         )
-        assertEquals(false, subdomain.allowed)
+        assertEquals(true, subdomain.allowed)
         assertTrue(subdomain.credentials.isNullOrEmpty())
 
         session.lock()
@@ -91,7 +66,7 @@ class BridgeRpcHandlerTest {
     }
 
     @Test
-    fun lookupDoesNotReturnCredentialsSavedOffWhitelist() {
+    fun lookupReturnsCredentialsForAnyStoredHost() {
         val session = unlockedSession()
         session.upsertCredential(
             Credential(
@@ -106,15 +81,25 @@ class BridgeRpcHandlerTest {
         val response = handler.handle(
             BridgeRequest(BridgeProtocol.TYPE_LOOKUP_CREDENTIALS, "c5", host = "secret.intranet.local"),
         )
-        assertEquals(false, response.allowed)
-        assertTrue(response.credentials.isNullOrEmpty())
-        assertFalse(BridgeJson.encodeResponse(response).contains("off-list-secret"))
+        assertEquals(true, response.allowed)
+        assertEquals("bob", response.credentials?.single()?.username)
+        assertEquals("off-list-secret", response.credentials?.single()?.password)
+    }
+
+    @Test
+    fun checkWhitelistIsRejected() {
+        val session = unlockedSession()
+        val handler = BridgeRpcHandler(session)
+        val response = handler.handle(
+            BridgeRequest("checkWhitelist", "w1", host = "portal.intranet.local"),
+        )
+        assertEquals(BridgeProtocol.TYPE_ERROR, response.type)
+        assertEquals(BridgeProtocol.CODE_INVALID_REQUEST, response.code)
     }
 
     private fun unlockedSession(): VaultSession {
         val session = VaultSession(MemoryVaultStore())
         session.unlock("pw").getOrThrow()
-        session.addWhitelistHost("portal.intranet.local").getOrThrow()
         session.upsertCredential(
             Credential(
                 id = "cred-1",

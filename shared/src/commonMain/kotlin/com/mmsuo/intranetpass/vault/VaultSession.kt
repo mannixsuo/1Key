@@ -1,6 +1,5 @@
 package com.mmsuo.intranetpass.vault
 
-import com.mmsuo.intranetpass.whitelist.DomainWhitelist
 import com.mmsuo.intranetpass.whitelist.HostMatcher
 
 /**
@@ -23,7 +22,6 @@ class VaultSession(
 
     private var masterPassword: String? = null
     private val credentials = mutableListOf<Credential>()
-    private val whitelist = DomainWhitelist()
 
     fun vaultExists(): Boolean = synchronized(lock) { store.exists() }
 
@@ -52,7 +50,6 @@ class VaultSession(
         usedEmptyMasterPassword = false
         masterPassword = null
         credentials.clear()
-        whitelist.replaceAll(emptyList())
     }
 
     fun listCredentials(): List<Credential> = synchronized(lock) {
@@ -79,35 +76,10 @@ class VaultSession(
         persistOrRollback { restoreCredentials(previous) }
     }
 
-    fun whitelistHosts(): List<String> = synchronized(lock) {
-        requireUnlocked()
-        whitelist.hosts()
-    }
-
-    fun addWhitelistHost(rawHost: String): Result<String> = synchronized(lock) {
-        requireUnlocked()
-        val previous = whitelist.hosts()
-        val added = whitelist.add(rawHost)
-        if (added.isFailure) return added
-        persistOrRollback { whitelist.replaceAll(previous) }.map { added.getOrThrow() }
-    }
-
-    fun removeWhitelistHost(host: String): Result<Unit> = synchronized(lock) {
-        requireUnlocked()
-        val previous = whitelist.hosts()
-        whitelist.remove(host)
-        persistOrRollback { whitelist.replaceAll(previous) }
-    }
-
-    fun isHostWhitelisted(host: String): Boolean = synchronized(lock) {
-        requireUnlocked()
-        whitelist.matches(host)
-    }
-
     /**
      * Fill-gate lookup for the extension bridge.
-     * Locked vaults fail. Non-whitelist hosts return no credentials.
-     * Matching is exact after [HostMatcher.normalize].
+     * Locked vaults fail. Matching is exact after [HostMatcher.normalize]
+     * against each credential's stored site/host. Invalid hosts return no credentials.
      */
     fun lookupCredentialsForHost(rawHost: String): Result<HostCredentialLookup> = synchronized(lock) {
         if (!isUnlocked) {
@@ -117,11 +89,6 @@ class VaultSession(
             ?: return Result.success(
                 HostCredentialLookup(host = rawHost, allowed = false, credentials = emptyList()),
             )
-        if (!whitelist.matches(host)) {
-            return Result.success(
-                HostCredentialLookup(host = host, allowed = false, credentials = emptyList()),
-            )
-        }
         val matches = credentials.filter { HostMatcher.normalize(it.host) == host }
         Result.success(HostCredentialLookup(host = host, allowed = true, credentials = matches))
     }
@@ -180,12 +147,10 @@ class VaultSession(
 
     private fun snapshot(): VaultSnapshot = VaultSnapshot(
         credentials = credentials.toList(),
-        whitelist = whitelist.hosts(),
     )
 
     private fun load(snapshot: VaultSnapshot) {
         restoreCredentials(snapshot.credentials)
-        whitelist.replaceAll(snapshot.whitelist)
     }
 
     private fun restoreCredentials(next: List<Credential>) {

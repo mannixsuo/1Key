@@ -1,6 +1,6 @@
 # 扩展桥接协议
 
-桌面应用保管保险库。浏览器扩展通过 Native Messaging 或本机回环 HTTP 查询解锁状态、白名单和凭据。完整字段见 [`ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json)。
+桌面应用保管保险库。浏览器扩展通过 Native Messaging 或本机回环 HTTP 查询解锁状态和凭据。完整字段见 [`ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json)。
 
 宿主名称：`com.mmsuo.intranetpass`
 
@@ -25,17 +25,15 @@
 ```json
 {"type":"ping","requestId":"1"}
 {"type":"getStatus","requestId":"2"}
-{"type":"checkWhitelist","requestId":"3","host":"portal.intranet.local"}
 {"type":"lookupCredentials","requestId":"4","host":"portal.intranet.local"}
 ```
 
-`host` 可以是 `location.host` 或完整 URL。规范化后做精确匹配，端口会被去掉。`*.example.local` 这类通配符无效。子域不会命中父域白名单。
+`host` 可以是 `location.host` 或完整 URL。规范化后与凭据站点做精确匹配，端口会被去掉。`*.example.local` 这类通配符无效。子域不会命中父域凭据。
 
 ## 响应要点
 
 - `ping` / `getStatus`：`unlocked`、`appRunning`
-- `checkWhitelist`：`allowed`；锁定时 `unlocked=false` 且 `allowed=false`
-- `lookupCredentials`：仅在已解锁且 host 在白名单时返回 `credentials`（含 `username` 与 `password`）。非白名单返回 `allowed=false` 和空数组
+- `lookupCredentials`：仅在已解锁时返回 `credentials`（含 `username` 与 `password`）。只包含规范化 host 与当前页精确匹配的条目；无匹配时 `allowed=true` 且凭据数组为空。无法规范化的 host 返回 `allowed=false`
 - 错误码：`INVALID_REQUEST`、`INVALID_HOST`、`LOCKED`、`APP_UNAVAILABLE`、`UNAUTHORIZED`、`INTERNAL`
 
 ## 注册 Native Messaging 宿主
@@ -95,6 +93,6 @@ Firefox：
 - Chrome / Edge：加载 `extensions/chromium/`
 - Firefox：加载 `extensions/firefox/manifest.json`
 
-二者都只在工具栏点击后调用 `getStatus`、`checkWhitelist`、`lookupCredentials`。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
+二者都只在工具栏点击后调用 `getStatus`、`lookupCredentials`。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
 
 `extension-stub/` 仍只演示 `sendNativeMessage` ping，不含填充逻辑。

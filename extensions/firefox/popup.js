@@ -177,22 +177,6 @@ async function run() {
     return;
   }
 
-  let whitelist;
-  try {
-    whitelist = await rpc("checkWhitelist", { host });
-  } catch (error) {
-    setStatus(error && error.message ? error.message : "白名单查询失败。", "error");
-    return;
-  }
-  if (whitelist.unlocked === false) {
-    setStatus("保险库已锁定。请先在桌面应用中解锁，再点击图标。", "error");
-    return;
-  }
-  if (whitelist.allowed !== true) {
-    setStatus(`当前站点 ${host} 不在白名单中，未填充。`, "error");
-    return;
-  }
-
   let lookup;
   try {
     lookup = await rpc("lookupCredentials", { host });
@@ -204,14 +188,14 @@ async function run() {
     setStatus("保险库已锁定。请先在桌面应用中解锁，再点击图标。", "error");
     return;
   }
-  if (lookup.allowed !== true) {
-    setStatus(`当前站点 ${host} 不在白名单中，未填充。`, "error");
+  if (lookup.allowed === false) {
+    setStatus(`当前站点 ${host} 无法识别为有效 host，未填充。`, "error");
     return;
   }
 
   const credentials = Array.isArray(lookup.credentials) ? lookup.credentials : [];
   if (!credentials.length) {
-    setStatus("该白名单站点没有已保存的用户名和密码。", "error");
+    setStatus("该站点没有已保存的用户名和密码。", "error");
     return;
   }
 

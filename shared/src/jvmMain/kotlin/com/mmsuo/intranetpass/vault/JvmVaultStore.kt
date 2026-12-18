@@ -107,7 +107,6 @@ class JvmVaultStore(
                     credentials = plaintext.credentials.map {
                         Credential(it.id, it.title, it.host, it.username, it.password)
                     },
-                    whitelist = plaintext.whitelist,
                 )
             }
             json.decodeFromString<VaultPayload>(text).toSnapshot()
