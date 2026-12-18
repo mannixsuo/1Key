@@ -38,7 +38,7 @@
 
 ## 注册 Native Messaging 宿主
 
-安装包、应用内 **扩展** 页和 `--register-native-host` 都会把当前用户清单指向打包后的宿主。完整步骤见 [`install.md`](install.md)。
+桌面应用每次启动会自动把当前用户清单指向打包后的宿主；应用内 **扩展** 页、安装目录脚本和 `--register-native-host` 可作为备用。完整步骤见 [`install.md`](install.md)。
 
 开发环境先生成 Gradle 包装脚本：
 

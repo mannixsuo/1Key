@@ -39,6 +39,11 @@ fun ExtensionsScreen(
         Text("浏览器扩展", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
         Text("扩展通过 Native Messaging 宿主 com.mmsuo.intranetpass 查询本机保险库。请先启动并解锁桌面应用，再在浏览器中加载扩展。")
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "桌面应用每次启动会自动为当前用户注册宿主；若自动注册失败，可在此手动重试。",
+            style = MaterialTheme.typography.bodySmall,
+        )
         Spacer(Modifier.height(16.dp))
         Text(detail)
         if (!nativeHostPath.isNullOrBlank()) {
@@ -60,7 +65,7 @@ fun ExtensionsScreen(
                     }
             },
         ) {
-            Text("为当前用户注册 Native Messaging")
+            Text("为当前用户注册 Native Messaging（备用）")
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
