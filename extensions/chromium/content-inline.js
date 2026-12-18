@@ -234,13 +234,110 @@
     status.style.color = kind === "error" ? "#8a1f1f" : kind === "ok" ? "#1d5a34" : "#1b2430";
   }
 
+  async function copyText(text) {
+    const value = text == null ? "" : String(text);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(value);
+        return;
+      } catch (_error) {
+        // Fall through for http pages / denied clipboard permission.
+      }
+    }
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;left:-9999px;top:0;";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) throw new Error("copy-failed");
+  }
+
+  function showPanelToast(panel, message, kind) {
+    let toast = panel.querySelector(`[${ATTR}="toast"]`);
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.setAttribute(ATTR, "toast");
+      Object.assign(toast.style, {
+        margin: "0 0 8px",
+        padding: "6px 10px",
+        borderRadius: "8px",
+        border: "1px solid #b7d7c4",
+        background: "#f3fbf6",
+        color: "#1d5a34",
+        fontSize: "12px",
+        lineHeight: "1.4",
+      });
+      const status = panel.querySelector(`[${ATTR}="status"]`);
+      if (status && status.nextSibling) {
+        panel.insertBefore(toast, status.nextSibling);
+      } else {
+        panel.appendChild(toast);
+      }
+    }
+    toast.style.borderColor = kind === "error" ? "#e3b4b4" : "#b7d7c4";
+    toast.style.background = kind === "error" ? "#fff5f5" : "#f3fbf6";
+    toast.style.color = kind === "error" ? "#8a1f1f" : "#1d5a34";
+    toast.textContent = message;
+    toast.hidden = false;
+    if (toast._timer) clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => {
+      toast.hidden = true;
+      toast.textContent = "";
+      toast._timer = 0;
+    }, 1600);
+  }
+
+  async function copyCredentialField(panel, credential, field) {
+    const isUser = field === "username";
+    const value = isUser ? credential.username : credential.password;
+    if (value == null || String(value) === "") {
+      showPanelToast(panel, isUser ? "没有可复制的账号。" : "没有可复制的密码。", "error");
+      return;
+    }
+    try {
+      await copyText(value);
+      showPanelToast(panel, isUser ? "已复制账号" : "已复制密码");
+    } catch (_error) {
+      showPanelToast(panel, "复制失败，请手动选择。", "error");
+    }
+  }
+
+  function styleCopyButton(button) {
+    Object.assign(button.style, {
+      all: "unset",
+      boxSizing: "border-box",
+      flex: "1",
+      border: "1px solid #c5d0e2",
+      background: "#f6f8fb",
+      borderRadius: "6px",
+      padding: "5px 6px",
+      fontFamily: "inherit",
+      fontSize: "12px",
+      cursor: "pointer",
+      color: "#1b2430",
+      textAlign: "center",
+    });
+  }
+
   function renderAccountList(panel, credentials, pair) {
     const list = panel.querySelector(`[${ATTR}="accounts"]`);
     if (!list) return;
     list.innerHTML = "";
     credentials.forEach((credential) => {
       const item = document.createElement("li");
-      Object.assign(item.style, { margin: "0", padding: "0", listStyle: "none" });
+      Object.assign(item.style, {
+        margin: "0",
+        padding: "0",
+        listStyle: "none",
+        border: "1px solid #c5d0e2",
+        background: "#fff",
+        borderRadius: "8px",
+        overflow: "hidden",
+      });
       const button = document.createElement("button");
       button.type = "button";
       Object.assign(button.style, {
@@ -248,9 +345,8 @@
         display: "block",
         width: "100%",
         boxSizing: "border-box",
-        border: "1px solid #c5d0e2",
+        border: "0",
         background: "#fff",
-        borderRadius: "8px",
         padding: "8px 10px",
         cursor: "pointer",
         fontFamily: "inherit",
@@ -272,17 +368,44 @@
       user.textContent = credential.username || "(无用户名)";
       button.append(title, user);
       button.addEventListener("mouseenter", () => {
-        button.style.borderColor = "#1656b0";
+        button.style.background = "#f0f5fb";
       });
       button.addEventListener("mouseleave", () => {
-        button.style.borderColor = "#c5d0e2";
+        button.style.background = "#fff";
       });
       button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
         fillFromCredential(pair, credential, panel);
       });
-      item.append(button);
+
+      const actions = document.createElement("div");
+      Object.assign(actions.style, {
+        display: "flex",
+        gap: "6px",
+        padding: "0 8px 8px",
+      });
+      const copyUser = document.createElement("button");
+      copyUser.type = "button";
+      copyUser.textContent = "复制账号";
+      styleCopyButton(copyUser);
+      copyUser.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        copyCredentialField(panel, credential, "username");
+      });
+      const copyPass = document.createElement("button");
+      copyPass.type = "button";
+      copyPass.textContent = "复制密码";
+      styleCopyButton(copyPass);
+      copyPass.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        copyCredentialField(panel, credential, "password");
+      });
+      actions.append(copyUser, copyPass);
+
+      item.append(button, actions);
       list.append(item);
     });
   }
