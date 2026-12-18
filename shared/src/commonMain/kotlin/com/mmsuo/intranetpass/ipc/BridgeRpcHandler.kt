@@ -1,12 +1,16 @@
 package com.mmsuo.intranetpass.ipc
 
+import com.mmsuo.intranetpass.vault.Credential
 import com.mmsuo.intranetpass.vault.VaultSession
 import com.mmsuo.intranetpass.whitelist.HostMatcher
+import kotlin.random.Random
 
 /**
  * Maps extension requests onto the unlocked vault session.
  * Credential payloads are returned only when the vault is unlocked and the
  * normalized page host exactly matches a stored credential site/host.
+ * Mutations require an unlocked vault; locked vaults return [BridgeProtocol.CODE_LOCKED]
+ * with no secrets.
  */
 class BridgeRpcHandler(
     private val session: VaultSession,
@@ -20,6 +24,9 @@ class BridgeRpcHandler(
             when (request.type) {
                 BridgeProtocol.TYPE_PING, BridgeProtocol.TYPE_GET_STATUS -> status(request)
                 BridgeProtocol.TYPE_LOOKUP_CREDENTIALS -> lookupCredentials(request)
+                BridgeProtocol.TYPE_ADD_CREDENTIAL -> addCredential(request)
+                BridgeProtocol.TYPE_UPDATE_CREDENTIAL -> updateCredential(request)
+                BridgeProtocol.TYPE_DELETE_CREDENTIAL -> deleteCredential(request)
                 else -> error(requestId, BridgeProtocol.CODE_INVALID_REQUEST, "Unknown request type: ${request.type}")
             }
         } catch (failure: Exception) {
@@ -54,14 +61,7 @@ class BridgeRpcHandler(
         if (rawHost.isNullOrBlank()) {
             return error(request.requestId, BridgeProtocol.CODE_INVALID_HOST, "host is required")
         }
-        if (!session.isUnlocked) {
-            return error(
-                requestId = request.requestId,
-                code = BridgeProtocol.CODE_LOCKED,
-                message = "Vault is locked",
-                unlocked = false,
-            )
-        }
+        lockedOrNull(request.requestId)?.let { return it }
         val lookup = session.lookupCredentialsForHost(rawHost).getOrElse { failure ->
             return error(
                 requestId = request.requestId,
@@ -71,15 +71,7 @@ class BridgeRpcHandler(
             )
         }
         val credentials = if (lookup.allowed) {
-            lookup.credentials.map {
-                BridgeCredential(
-                    id = it.id,
-                    title = it.title,
-                    host = it.host,
-                    username = it.username,
-                    password = it.password,
-                )
-            }
+            lookup.credentials.map { it.toBridge() }
         } else {
             emptyList()
         }
@@ -94,6 +86,135 @@ class BridgeRpcHandler(
             credentials = credentials,
         )
     }
+
+    private fun addCredential(request: BridgeRequest): BridgeResponse {
+        lockedOrNull(request.requestId)?.let { return it }
+        val normalizedHost = requireNormalizedHost(request) ?: return invalidHost(request.requestId)
+        val username = request.username?.trim().orEmpty()
+        val password = request.password.orEmpty()
+        if (username.isBlank()) {
+            return error(request.requestId, BridgeProtocol.CODE_INVALID_REQUEST, "username is required")
+        }
+        if (password.isEmpty()) {
+            return error(request.requestId, BridgeProtocol.CODE_INVALID_REQUEST, "password is required")
+        }
+        val title = request.title?.trim().orEmpty().ifBlank { normalizedHost }
+        val credential = Credential(
+            id = "cred-${Random.nextLong().toString(16)}",
+            title = title,
+            host = normalizedHost,
+            username = username,
+            password = password,
+        )
+        session.upsertCredential(credential).getOrElse { failure ->
+            return error(
+                request.requestId,
+                BridgeProtocol.CODE_INTERNAL,
+                failure.message ?: "Failed to save credential",
+            )
+        }
+        return savedResponse(request.requestId, credential)
+    }
+
+    private fun updateCredential(request: BridgeRequest): BridgeResponse {
+        lockedOrNull(request.requestId)?.let { return it }
+        val id = request.id?.trim().orEmpty()
+        if (id.isBlank()) {
+            return error(request.requestId, BridgeProtocol.CODE_INVALID_REQUEST, "id is required")
+        }
+        val existing = session.listCredentials().firstOrNull { it.id == id }
+            ?: return error(request.requestId, BridgeProtocol.CODE_NOT_FOUND, "Credential not found")
+        val normalizedHost = requireNormalizedHost(request) ?: return invalidHost(request.requestId)
+        val username = request.username?.trim().orEmpty()
+        val password = request.password.orEmpty()
+        if (username.isBlank()) {
+            return error(request.requestId, BridgeProtocol.CODE_INVALID_REQUEST, "username is required")
+        }
+        if (password.isEmpty()) {
+            return error(request.requestId, BridgeProtocol.CODE_INVALID_REQUEST, "password is required")
+        }
+        val title = request.title?.trim().orEmpty().ifBlank { existing.title.ifBlank { normalizedHost } }
+        val credential = existing.copy(
+            title = title,
+            host = normalizedHost,
+            username = username,
+            password = password,
+        )
+        session.upsertCredential(credential).getOrElse { failure ->
+            return error(
+                request.requestId,
+                BridgeProtocol.CODE_INTERNAL,
+                failure.message ?: "Failed to update credential",
+            )
+        }
+        return savedResponse(request.requestId, credential)
+    }
+
+    private fun deleteCredential(request: BridgeRequest): BridgeResponse {
+        lockedOrNull(request.requestId)?.let { return it }
+        val id = request.id?.trim().orEmpty()
+        if (id.isBlank()) {
+            return error(request.requestId, BridgeProtocol.CODE_INVALID_REQUEST, "id is required")
+        }
+        val existed = session.listCredentials().any { it.id == id }
+        if (!existed) {
+            return error(request.requestId, BridgeProtocol.CODE_NOT_FOUND, "Credential not found")
+        }
+        session.deleteCredential(id).getOrElse { failure ->
+            return error(
+                request.requestId,
+                BridgeProtocol.CODE_INTERNAL,
+                failure.message ?: "Failed to delete credential",
+            )
+        }
+        return BridgeResponse(
+            type = BridgeProtocol.TYPE_CREDENTIAL_DELETED,
+            requestId = request.requestId,
+            unlocked = true,
+            appRunning = true,
+        )
+    }
+
+    private fun requireNormalizedHost(request: BridgeRequest): String? {
+        val rawHost = request.host
+        if (rawHost.isNullOrBlank()) return null
+        return HostMatcher.normalize(rawHost)
+    }
+
+    private fun invalidHost(requestId: String): BridgeResponse =
+        error(requestId, BridgeProtocol.CODE_INVALID_HOST, "host is required and must be a valid site")
+
+    private fun lockedOrNull(requestId: String): BridgeResponse? {
+        if (session.isUnlocked) return null
+        return error(
+            requestId = requestId,
+            code = BridgeProtocol.CODE_LOCKED,
+            message = "Vault is locked",
+            unlocked = false,
+        )
+    }
+
+    private fun savedResponse(requestId: String, credential: Credential): BridgeResponse {
+        val bridge = credential.toBridge()
+        return BridgeResponse(
+            type = BridgeProtocol.TYPE_CREDENTIAL_SAVED,
+            requestId = requestId,
+            unlocked = true,
+            appRunning = true,
+            host = credential.host,
+            normalizedHost = credential.host,
+            credential = bridge,
+            credentials = listOf(bridge),
+        )
+    }
+
+    private fun Credential.toBridge(): BridgeCredential = BridgeCredential(
+        id = id,
+        title = title,
+        host = host,
+        username = username,
+        password = password,
+    )
 
     private fun error(
         requestId: String,

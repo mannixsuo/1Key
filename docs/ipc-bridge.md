@@ -18,7 +18,7 @@
 
    请求头使用 `X-IntranetPass-Token: <token>` 或 `Authorization: Bearer <token>`。应用退出后删除该文件。
 
-桌面应用必须处于运行状态。保险库锁定时，`lookupCredentials` 返回 `LOCKED`，不含密码。
+桌面应用必须处于运行状态。保险库锁定时，`lookupCredentials` / `addCredential` / `updateCredential` / `deleteCredential` 返回 `LOCKED`，不含密码。
 
 ## 请求
 
@@ -26,15 +26,20 @@
 {"type":"ping","requestId":"1"}
 {"type":"getStatus","requestId":"2"}
 {"type":"lookupCredentials","requestId":"4","host":"portal.intranet.local"}
+{"type":"addCredential","requestId":"5","host":"https://portal.intranet.local:8443/login","title":"门户","username":"alice","password":"s3cret"}
+{"type":"updateCredential","requestId":"6","id":"cred-1","host":"portal.intranet.local","title":"门户","username":"alice","password":"new-s3cret"}
+{"type":"deleteCredential","requestId":"7","id":"cred-1"}
 ```
 
-`host` 可以是 `location.host` 或完整 URL。规范化后与凭据站点做精确匹配，端口会被去掉。`*.example.local` 这类通配符无效。子域不会命中父域凭据。
+`host` 可以是 `location.host` 或完整 URL。规范化后与凭据站点做精确匹配，端口会被去掉（与桌面 `HostMatcher.normalize` 一致）。`*.example.local` 这类通配符无效。子域不会命中父域凭据。
 
 ## 响应要点
 
 - `ping` / `getStatus`：`unlocked`、`appRunning`
 - `lookupCredentials`：仅在已解锁时返回 `credentials`（含 `username` 与 `password`）。只包含规范化 host 与当前页精确匹配的条目；无匹配时 `allowed=true` 且凭据数组为空。无法规范化的 host 返回 `allowed=false`
-- 错误码：`INVALID_REQUEST`、`INVALID_HOST`、`LOCKED`、`APP_UNAVAILABLE`、`UNAUTHORIZED`、`INTERNAL`
+- `addCredential` / `updateCredential`：已解锁时写入保险库，返回 `credentialSaved`（含规范化后的 `credential`）；锁定返回 `LOCKED`（无明文）
+- `deleteCredential`：已解锁时删除，返回 `credentialDeleted`；缺失 id 返回 `NOT_FOUND`；锁定返回 `LOCKED`
+- 错误码：`INVALID_REQUEST`、`INVALID_HOST`、`LOCKED`、`NOT_FOUND`、`APP_UNAVAILABLE`、`UNAUTHORIZED`、`INTERNAL`
 
 ## 注册 Native Messaging 宿主
 
@@ -93,6 +98,6 @@ Firefox：
 - Chrome / Edge：加载 `extensions/chromium/`
 - Firefox：加载 `extensions/firefox/manifest.json`
 
-二者在工具栏点击或登录框旁图标点击后调用 `getStatus`、`lookupCredentials`（框旁经 background 代理 Native Messaging）。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
+二者在工具栏点击或登录框旁图标点击后调用 `getStatus`、`lookupCredentials`，并可 `addCredential` / `updateCredential` / `deleteCredential`（框旁经 background 代理 Native Messaging）。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
 
 `extension-stub/` 仍只演示 `sendNativeMessage` ping，不含填充逻辑。

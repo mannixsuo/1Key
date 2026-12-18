@@ -18,15 +18,21 @@ object BridgeProtocol {
     const val TYPE_PING = "ping"
     const val TYPE_GET_STATUS = "getStatus"
     const val TYPE_LOOKUP_CREDENTIALS = "lookupCredentials"
+    const val TYPE_ADD_CREDENTIAL = "addCredential"
+    const val TYPE_UPDATE_CREDENTIAL = "updateCredential"
+    const val TYPE_DELETE_CREDENTIAL = "deleteCredential"
 
     const val TYPE_PONG = "pong"
     const val TYPE_STATUS = "status"
     const val TYPE_CREDENTIALS = "credentials"
+    const val TYPE_CREDENTIAL_SAVED = "credentialSaved"
+    const val TYPE_CREDENTIAL_DELETED = "credentialDeleted"
     const val TYPE_ERROR = "error"
 
     const val CODE_INVALID_REQUEST = "INVALID_REQUEST"
     const val CODE_INVALID_HOST = "INVALID_HOST"
     const val CODE_LOCKED = "LOCKED"
+    const val CODE_NOT_FOUND = "NOT_FOUND"
     const val CODE_APP_UNAVAILABLE = "APP_UNAVAILABLE"
     const val CODE_UNAUTHORIZED = "UNAUTHORIZED"
     const val CODE_INTERNAL = "INTERNAL"
@@ -37,6 +43,10 @@ data class BridgeRequest(
     val type: String,
     val requestId: String,
     val host: String? = null,
+    val id: String? = null,
+    val title: String? = null,
+    val username: String? = null,
+    val password: String? = null,
 )
 
 @Serializable
@@ -60,6 +70,7 @@ data class BridgeResponse(
     val host: String? = null,
     val normalizedHost: String? = null,
     val credentials: List<BridgeCredential>? = null,
+    val credential: BridgeCredential? = null,
     val code: String? = null,
     val message: String? = null,
 )
