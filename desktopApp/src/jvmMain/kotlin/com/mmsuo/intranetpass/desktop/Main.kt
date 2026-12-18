@@ -43,6 +43,14 @@ fun main(args: Array<String>) {
 
     val session = VaultSession(defaultVaultStore())
     val loopback = runCatching { LoopbackBridge.start(session) }
+    // Idempotent current-user registration on every successful launch (not install-only).
+    val autoRegister = runCatching { NativeHostRegistrar.register() }
+        .getOrElse { failure ->
+            NativeHostRegistrar.Result(false, "自动注册异常：${failure.message}")
+        }
+    if (!autoRegister.ok) {
+        System.err.println("Native Messaging 自动注册失败：${autoRegister.message}")
+    }
     val hostStatus = NativeHostRegistrar.status()
     val bridgeStatus = loopback.fold(
         onSuccess = { server ->
@@ -107,6 +115,7 @@ fun main(args: Array<String>) {
                     bridgeStatus = bridgeStatus,
                     nativeHostDetail = hostStatus.detail,
                     nativeHostPath = hostStatus.hostPath,
+                    nativeHostAutoRegisterError = autoRegister.takeUnless { it.ok }?.message,
                     onRegisterNativeHost = {
                         val result = NativeHostRegistrar.register()
                         if (result.ok) Result.success(result.message) else Result.failure(IllegalStateException(result.message))

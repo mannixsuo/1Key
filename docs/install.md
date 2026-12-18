@@ -100,7 +100,7 @@ sudo dpkg -i desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill
 
 ### Linux：压缩包
 
-解压后进入目录，运行 `bin/IntranetPasswordAutofill`。把目录放到固定位置，例如 `~/apps/IntranetPasswordAutofill`。之后如果挪动目录，需要重新注册宿主。
+解压后进入目录，运行 `bin/IntranetPasswordAutofill`。把目录放到固定位置，例如 `~/apps/IntranetPasswordAutofill`。之后如果挪动目录，再启动一次应用即可自动把宿主清单指到新路径。
 
 ### Windows：MSI
 
@@ -112,7 +112,7 @@ sudo dpkg -i desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill
 
 ### Windows：压缩包
 
-解压后运行 `IntranetPasswordAutofill.exe`。同样不要在注册之后随意移动该目录。
+解压后运行 `IntranetPasswordAutofill.exe`。挪动目录后需再启动一次应用，以便自动更新宿主路径。
 
 首次启动会进入解锁界面。没有保险库时，第一次解锁会创建本机加密文件：
 
@@ -130,9 +130,9 @@ sudo dpkg -i desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill
 
 浏览器不会读取 Gradle 类路径。安装包内的宿主是上面的 `intranetpass-nmh`（Windows 为 `.bat`），注册后清单里的 `path` 指向该文件。
 
-任选一种方式，均为当前用户，不需要管理员：
+**桌面应用每次成功启动时，会自动为当前用户注册 Native Messaging 宿主**（幂等：已注册也会安静地写回清单 / 注册表，无需每次点按钮）。自动注册失败时窗口会提示，并写入日志；此时可用下面的备用方式补注册。均为当前用户，不需要管理员：
 
-1. **应用内注册。** 启动桌面应用并解锁，打开左侧 **扩展**，点击 **为当前用户注册 Native Messaging**。
+1. **应用内手动注册（备用）。** 启动桌面应用并解锁，打开左侧 **扩展**，点击 **为当前用户注册 Native Messaging（备用）**。
 2. **命令行注册。** 在安装目录执行脚本，或启动应用时带参数：
 
 Linux 安装包 / 压缩包：
@@ -223,11 +223,11 @@ powershell -ExecutionPolicy Bypass -File .\unregister-native-host.ps1
 
 ## 常见问题
 
-**扩展提示找不到宿主。** 确认已注册，并重启浏览器。用自定义 `--user-data-dir` 启动 Chrome / Edge 时，还要把宿主清单放到该配置目录的 `NativeMessagingHosts` 中。默认用户配置读取系统登记的当前用户路径。
+**扩展提示找不到宿主。** 先确认桌面应用已成功启动过一次（启动会自动注册），必要时在 **扩展** 页手动注册或跑安装目录脚本，然后重启浏览器。用自定义 `--user-data-dir` 启动 Chrome / Edge 时，还要把宿主清单放到该配置目录的 `NativeMessagingHosts` 中。默认用户配置读取系统登记的当前用户路径。
 
 **扩展提示桌面应用未运行。** 先启动并解锁桌面应用，确认数据目录中有 `bridge.json`。
 
-**挪动了安装目录。** 重新注册宿主，让清单指向新的 `intranetpass-nmh` 路径。
+**挪动了安装目录。** 再启动一次桌面应用即可自动重新注册，让清单指向新的 `intranetpass-nmh` 路径。
 
 **Linux 无法弹出窗口。** 需要图形界面。服务器或无头环境只能编译，不能使用桌面窗口。
 

@@ -21,7 +21,7 @@
 
 ## 先注册 Native Messaging 宿主
 
-桌面应用必须处于运行且已解锁状态。安装用户按 [`install.md`](install.md) 注册打包宿主：应用 **扩展** 页、安装目录脚本，或 `--register-native-host`。
+桌面应用必须处于运行且已解锁状态。每次启动桌面应用会自动为当前用户注册打包宿主；失败时可用应用 **扩展** 页、安装目录脚本，或 `--register-native-host`（见 [`install.md`](install.md)）。
 
 从源码开发时：
 
