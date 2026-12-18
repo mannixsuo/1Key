@@ -35,12 +35,14 @@ compose.desktop {
             vendor = "mmsuo"
             includeAllModules = true
             linux {
+                iconFile.set(project.file("icons/intranetpass.png"))
                 shortcut = true
                 menuGroup = "Office"
                 appCategory = "Office"
                 debMaintainer = "mmsuo <mmsuo@localhost>"
             }
             windows {
+                iconFile.set(project.file("icons/intranetpass.ico"))
                 shortcut = true
                 menu = true
                 menuGroup = "IntranetPasswordAutofill"
@@ -49,6 +51,7 @@ compose.desktop {
                 upgradeUuid = "8f3c2a11-6d4e-4b91-9c2a-1a7e5b0d4f22"
             }
             macOS {
+                iconFile.set(project.file("icons/intranetpass.icns"))
                 bundleID = "com.mmsuo.intranetpass"
                 dockName = "内网密码填充"
             }
