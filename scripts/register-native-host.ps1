@@ -50,7 +50,7 @@ $EscapedHostPath = $HostPath.Replace("\", "\\")
 @"
 {
   "name": "$HostName",
-  "description": "Intranet password autofill native host",
+  "description": "1Key native host",
   "path": "$EscapedHostPath",
   "type": "stdio",
   "allowed_origins": [
@@ -62,7 +62,7 @@ $EscapedHostPath = $HostPath.Replace("\", "\\")
 @"
 {
   "name": "$HostName",
-  "description": "Intranet password autofill native host",
+  "description": "1Key native host",
   "path": "$EscapedHostPath",
   "type": "stdio",
   "allowed_extensions": [

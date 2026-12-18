@@ -35,7 +35,7 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "IntranetPasswordAutofill"
             packageVersion = "0.1.0"
-            description = "Intranet password autofill desktop vault"
+            description = "1Key desktop vault"
             vendor = "mmsuo"
             includeAllModules = true
             linux {
@@ -57,7 +57,7 @@ compose.desktop {
             macOS {
                 iconFile.set(project.file("icons/intranetpass.icns"))
                 bundleID = "com.mmsuo.intranetpass"
-                dockName = "内网密码填充"
+                dockName = "1Key"
             }
         }
     }
@@ -393,7 +393,7 @@ fun installPointerText(os: OperatingSystem): String {
         else -> "bin/IntranetPasswordAutofill"
     }
     return """
-        内网密码填充 — 安装包
+        1Key — 安装包
 
         1. 只启动桌面应用：$start
            每次启动会自动把 Native Messaging 注册到同一桌面程序（Windows 为 .exe；
