@@ -93,6 +93,6 @@ Firefox：
 - Chrome / Edge：加载 `extensions/chromium/`
 - Firefox：加载 `extensions/firefox/manifest.json`
 
-二者都只在工具栏点击后调用 `getStatus`、`lookupCredentials`。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
+二者在工具栏点击或登录框旁图标点击后调用 `getStatus`、`lookupCredentials`（框旁经 background 代理 Native Messaging）。加载步骤见 [`browser-extensions.md`](browser-extensions.md)。
 
 `extension-stub/` 仍只演示 `sendNativeMessage` ping，不含填充逻辑。

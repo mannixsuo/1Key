@@ -18,7 +18,7 @@
     "Host matching is exact after normalization against stored credential sites. Subdomain wildcards are rejected.",
     "Hosts with no matching credentials receive allowed=true and an empty credentials array.",
     "No network calls. Secrets stay on the local machine.",
-    "Browser extensions request credentials only after the user clicks the toolbar icon."
+    "Browser extensions request credentials only after the user clicks the toolbar icon or an in-page field icon; never auto-fill secrets on page load."
   ],
   "requests": [
     {
