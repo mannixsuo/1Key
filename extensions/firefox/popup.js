@@ -1,3 +1,8 @@
+/**
+ * 工具栏弹窗：对当前标签页 host 查库 → 列表填充 / 复制 / CRUD。
+ * 填充路径：注入 content-fill.js → 调用 globalThis.intranetPassFill。
+ * 与 content-inline 共用同一桌面 RPC 契约；Chromium / Firefox 源文件保持同步。
+ */
 const ext = globalThis.browser ?? globalThis.chrome;
 const HOST_NAME = "com.mmsuo.intranetpass";
 
@@ -63,6 +68,7 @@ function setFormError(message) {
   formErrorEl.textContent = message;
 }
 
+/** 优先 Clipboard API；失败回退 execCommand（扩展 popup 在部分环境仍需要）。 */
 async function copyText(text) {
   const value = text == null ? "" : String(text);
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -197,6 +203,7 @@ async function activeTab() {
   return tabs && tabs[0] ? tabs[0] : null;
 }
 
+/** 确保页内已有填充脚本（可重复注入；脚本幂等挂到 globalThis）。 */
 async function injectFiller(tabId) {
   await ext.scripting.executeScript({
     target: { tabId },
@@ -204,6 +211,9 @@ async function injectFiller(tabId) {
   });
 }
 
+/**
+ * 工具栏填充入口：注入后在页面世界调用 intranetPassFill（自动选主密码框 + 邻近用户名）。
+ */
 async function fillTab(tabId, credential) {
   await injectFiller(tabId);
   const results = await ext.scripting.executeScript({
@@ -343,6 +353,9 @@ function noMatchMessage(normalizedHost) {
   return `没有匹配 ${normalizedHost} 的凭据。可点击下方「添加凭据」。`;
 }
 
+/**
+ * 查当前 host 凭据并渲染。autoFillSingle：仅一条匹配时自动填充（打开弹窗的默认路径）。
+ */
 async function loadCredentials(options) {
   const opts = options || {};
   const autoFillSingle = opts.autoFillSingle === true;
@@ -389,6 +402,7 @@ async function loadCredentials(options) {
     return credentials;
   }
 
+  // 单条匹配且为首次打开：直接填，减少一次点击（多条则让用户选）。
   if (credentials.length === 1 && autoFillSingle) {
     await fillSelected(credentials[0]);
     return credentials;
@@ -401,6 +415,7 @@ async function loadCredentials(options) {
   return credentials;
 }
 
+/** 弹窗内添加/编辑保存；editingId 区分 update vs add。 */
 async function saveForm() {
   const host = fieldHostEl.value.trim();
   const title = fieldTitleEl.value.trim();
@@ -470,6 +485,9 @@ async function deleteCredential(credential) {
   }
 }
 
+/**
+ * 弹窗打开主流程：解析当前 tab host → getStatus 门禁 → 查库（单条自动填充）。
+ */
 async function run() {
   accountsEl.hidden = true;
   actionsEl.hidden = true;

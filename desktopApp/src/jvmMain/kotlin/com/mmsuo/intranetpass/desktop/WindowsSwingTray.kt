@@ -26,11 +26,12 @@ import javax.swing.SwingUtilities
 import javax.swing.UIManager
 
 /**
- * Compose [androidx.compose.ui.window.Tray] always uses AWT [java.awt.PopupMenu], which on
- * Windows often renders CJK as tofu (□). Swing [JPopupMenu] uses the Unicode/2D path and
- * renders correctly with a CJK-capable font (e.g. Microsoft YaHei).
+ * Windows 托盘菜单中文字体候选 / CJK font candidates for Swing tray menus.
  *
- * Use this on Windows only; keep Compose Tray on other platforms.
+ * Compose [androidx.compose.ui.window.Tray] 固定用 AWT [java.awt.PopupMenu]，在 Windows 上
+ * 中文常显示为 □。Swing [JPopupMenu] 走 Unicode/2D 路径，配合雅黑等字体可正常显示。
+ *
+ * 仅 Windows 使用本实现；其他平台继续用 Compose Tray。
  */
 object WindowsSwingTrayFonts {
     private val candidates = listOf(
@@ -67,6 +68,10 @@ sealed class SwingTrayEntry {
     data object Separator : SwingTrayEntry()
 }
 
+/**
+ * Windows 专用系统托盘：AWT [TrayIcon] + Swing [JPopupMenu]（避免 Compose Tray 中文豆腐块）。
+ * 菜单挂在零尺寸 [JDialog] 载体上，以便在光标处弹出。
+ */
 @Composable
 fun WindowsSwingTray(
     icon: Painter,
@@ -207,6 +212,7 @@ private class SwingTrayHost(
             val point = MouseInfo.getPointerInfo()?.location ?: return@invokeLater
             menuCarrier.isVisible = true
             menuCarrier.toFront()
+            // 把零尺寸载体移到光标附近，菜单尽量出现在指针上方（托盘通常在屏幕底边）。
             // Size/position the carrier so the menu appears at the cursor (above it when possible).
             popup.pack()
             val menuSize = popup.preferredSize

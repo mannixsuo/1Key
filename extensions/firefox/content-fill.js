@@ -1,3 +1,8 @@
+/**
+ * 页面内填充核心（无 UI）：探测用户名/密码框、用原生 value setter 写入并派发 input/change/blur，
+ * 以兼容受控 React/Vue 表单。挂到 globalThis.intranetPassFill / intranetPassDetect，
+ * 供工具栏 popup 注入执行与 content-inline 图标面板复用。
+ */
 (() => {
   const USERNAME_HINT = /(user(name)?|login|account|email|mail|工号|用户名?|账号|帐号|邮箱|账户)/i;
   const NOT_USERNAME_HINT = /(pass|pwd|otp|captcha|search|验证码|密码|确认)/i;
@@ -90,6 +95,10 @@
     return score;
   }
 
+  /**
+   * 找用户名候选范围：优先同一 form；无 form 时向前最多 8 个 input，
+   * 并在上一个 password 处截断，避免 SPA 晚注入的第二登录块抢走前一组用户名。
+   */
   function nearbyInputs(passwordInput) {
     const form = passwordInput.form || passwordInput.closest("form");
     if (form) return [...form.querySelectorAll("input")];
@@ -179,6 +188,10 @@
     emitBlur(element);
   }
 
+  /**
+   * 经原型 setter 写 value（绕过框架对 element.value 的劫持），再派发 input/change/blur。
+   * 直接赋值往往无法触发受控组件更新。
+   */
   function setNativeValue(element, value) {
     const text = value == null ? "" : String(value);
     element.focus();

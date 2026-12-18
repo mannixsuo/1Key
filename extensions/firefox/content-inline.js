@@ -1,3 +1,8 @@
+/**
+ * 页内图标 + 账号面板：在用户名/密码框旁挂填充入口，经 background 查库，
+ * 再调用 content-fill 的 detect.fillPair。图标挂在独立 root 上，避免被页面 CSS 污染。
+ * Chromium / Firefox 源文件保持同步。
+ */
 (() => {
   const ext = globalThis.browser ?? globalThis.chrome;
   const ATTR = "data-ipass-inline";
@@ -26,6 +31,7 @@
     return globalThis.intranetPassDetect || null;
   }
 
+  /** 与桌面 HostMatcher 对齐：仅 http(s)，取小写 hostname（去 IPv6 方括号）。 */
   function pageHost() {
     try {
       const parsed = new URL(location.href);
@@ -41,6 +47,10 @@
     return `没有匹配 ${normalizedHost} 的凭据。可点击「添加凭据」。`;
   }
 
+  /**
+   * 零尺寸固定层：图标/面板挂这里并用 all:initial 隔离页面样式；
+   * pointer-events:none 避免挡点击，子元素再开 auto。
+   */
   function ensureRoot() {
     let root = document.getElementById(ROOT_ID);
     if (root) return root;
@@ -143,6 +153,7 @@
     }
   }
 
+  /** 用 content-fill 的 loginPairs 给每对用户名/密码框挂图标；DOM 变更经 debounce 重扫。 */
   function scanFields() {
     const detect = ensureDetect();
     if (!detect) return;
@@ -236,6 +247,7 @@
     status.style.color = kind === "error" ? "#8a1f1f" : kind === "ok" ? "#1d5a34" : "#1b2430";
   }
 
+  /** 优先 Clipboard API；http / 权限拒绝时回退 execCommand（内网站点常见）。 */
   async function copyText(text) {
     const value = text == null ? "" : String(text);
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -597,6 +609,7 @@
     return { message: "已填充密码，但没有找到用户名框。", kind: "ok" };
   }
 
+  /** 点账号行：用打开面板时绑定的那对字段填充（避免多登录块填错框）。 */
   function fillFromCredential(pair, credential, panel) {
     const detect = ensureDetect();
     if (!detect) {
@@ -616,6 +629,7 @@
     }
   }
 
+  /** 经 background 转发；内容脚本不能直接 sendNativeMessage。 */
   async function sendRpcMessage(message) {
     const response = await ext.runtime.sendMessage(message);
     if (ext.runtime.lastError) {
@@ -661,6 +675,7 @@
     positionPanel(panelOpenFor && panelOpenFor.anchor);
   }
 
+  /** 面板内添加/编辑入口：editingId 有值则 update，否则 add；成功后刷新列表。 */
   async function saveCredentialFromForm(panel, defaultHost, pair) {
     const form = panel.querySelector(`[${ATTR}="form"]`);
     if (!form) return;
@@ -866,6 +881,9 @@
     if (event.key === "Escape") closePanel();
   }
 
+  /**
+   * SPA 登录框晚注入时重扫；忽略我们自己 root 内的变更，防止图标/面板操作触发死循环。
+   */
   function observeDom() {
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {

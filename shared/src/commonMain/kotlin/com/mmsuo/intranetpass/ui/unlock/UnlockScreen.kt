@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+/** 全屏解锁页：布局壳；空主密码确认等逻辑在 [UnlockForm]。 */
 @Composable
 fun UnlockScreen(
     vaultLocation: String,

@@ -23,6 +23,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 
+/**
+ * 解锁 / 首次创建保险库表单。空主密码先弹确认再调用 [onUnlock]，避免误建弱保护库。
+ * Compact 模式供状态舱内嵌；完整模式用于独立解锁页。
+ */
 @Composable
 fun UnlockForm(
     vaultLocation: String,
@@ -55,6 +59,7 @@ fun UnlockForm(
 
     fun tryUnlock() {
         error = null
+        // 空密码：不直接写库，先走确认对话框（产品允许空主密码但需明示风险）。
         if (currentPassword().isEmpty()) {
             confirmEmpty = true
             return

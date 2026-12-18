@@ -10,7 +10,10 @@ import java.nio.file.Path
 import java.util.concurrent.Executors
 
 /**
- * Localhost HTTP fallback. Bound to 127.0.0.1 only; every RPC call requires the pairing token.
+ * 本机回环 HTTP 桥 / Localhost HTTP bridge for the NM child process.
+ *
+ * 仅绑定 127.0.0.1；每次 RPC 必须带 pairing token（头或 Bearer）。
+ * Bound to loopback only; every RPC requires the pairing token.
  */
 class LoopbackBridgeServer private constructor(
     private val server: HttpServer,
@@ -71,10 +74,12 @@ class LoopbackBridgeServer private constructor(
                     writeJson(exchange, 405, errorJson("method", "POST required"))
                     return
                 }
+                // 双保险：绑定已是 loopback，仍拒绝非回环对端。
                 if (!isLoopback(exchange)) {
                     writeJson(exchange, 403, errorJson("forbidden", "Loopback only"))
                     return
                 }
+                // 常量时间比较 pairing token，避免侧信道；缺失/错误一律 401。
                 val presented = presentedToken(exchange)
                 if (presented == null || !tokensEqual(presented, token)) {
                     writeJson(
