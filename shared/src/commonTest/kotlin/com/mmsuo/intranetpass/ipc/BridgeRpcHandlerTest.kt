@@ -97,6 +97,109 @@ class BridgeRpcHandlerTest {
         assertEquals(BridgeProtocol.CODE_INVALID_REQUEST, response.code)
     }
 
+    @Test
+    fun addUpdateDeleteRequireUnlockAndNormalizeHost() {
+        val session = unlockedSession()
+        val handler = BridgeRpcHandler(session)
+
+        session.lock()
+        val lockedAdd = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_ADD_CREDENTIAL,
+                requestId = "a0",
+                host = "https://New.Intranet.Local:8443/login",
+                title = "新站",
+                username = "carol",
+                password = "new-secret",
+            ),
+        )
+        assertEquals(BridgeProtocol.TYPE_ERROR, lockedAdd.type)
+        assertEquals(BridgeProtocol.CODE_LOCKED, lockedAdd.code)
+        assertNull(lockedAdd.credential)
+        assertNull(lockedAdd.credentials)
+        assertFalse(BridgeJson.encodeResponse(lockedAdd).contains("new-secret"))
+
+        session.unlock("pw").getOrThrow()
+        val added = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_ADD_CREDENTIAL,
+                requestId = "a1",
+                host = "https://New.Intranet.Local:8443/login",
+                title = "新站",
+                username = "carol",
+                password = "new-secret",
+            ),
+        )
+        assertEquals(BridgeProtocol.TYPE_CREDENTIAL_SAVED, added.type)
+        assertEquals("new.intranet.local", added.normalizedHost)
+        assertEquals("carol", added.credential?.username)
+        assertEquals("new-secret", added.credential?.password)
+        val newId = added.credential!!.id
+
+        val updated = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_UPDATE_CREDENTIAL,
+                requestId = "u1",
+                id = newId,
+                host = "new.intranet.local",
+                title = "新站改",
+                username = "carol2",
+                password = "updated-secret",
+            ),
+        )
+        assertEquals(BridgeProtocol.TYPE_CREDENTIAL_SAVED, updated.type)
+        assertEquals("carol2", updated.credential?.username)
+        assertEquals("updated-secret", updated.credential?.password)
+        assertEquals("新站改", updated.credential?.title)
+
+        val deleted = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_DELETE_CREDENTIAL,
+                requestId = "d1",
+                id = newId,
+            ),
+        )
+        assertEquals(BridgeProtocol.TYPE_CREDENTIAL_DELETED, deleted.type)
+        assertTrue(deleted.ok)
+        assertNull(deleted.credential)
+
+        val missing = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_DELETE_CREDENTIAL,
+                requestId = "d2",
+                id = newId,
+            ),
+        )
+        assertEquals(BridgeProtocol.CODE_NOT_FOUND, missing.code)
+
+        session.lock()
+        val lockedDelete = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_DELETE_CREDENTIAL,
+                requestId = "d3",
+                id = "cred-1",
+            ),
+        )
+        assertEquals(BridgeProtocol.CODE_LOCKED, lockedDelete.code)
+        assertFalse(BridgeJson.encodeResponse(lockedDelete).contains("s3cret-value"))
+    }
+
+    @Test
+    fun addRejectsInvalidHost() {
+        val session = unlockedSession()
+        val handler = BridgeRpcHandler(session)
+        val response = handler.handle(
+            BridgeRequest(
+                type = BridgeProtocol.TYPE_ADD_CREDENTIAL,
+                requestId = "bad",
+                host = "*.intranet.local",
+                username = "x",
+                password = "y",
+            ),
+        )
+        assertEquals(BridgeProtocol.CODE_INVALID_HOST, response.code)
+    }
+
     private fun unlockedSession(): VaultSession {
         val session = VaultSession(MemoryVaultStore())
         session.unlock("pw").getOrThrow()

@@ -2,7 +2,7 @@ const ext = globalThis.browser ?? globalThis.chrome;
 const HOST_NAME = "com.mmsuo.intranetpass";
 
 const HOST_NOT_FOUND_MSG =
-  "未找到本机宿主。请打开桌面应用 → 扩展 → 注册，然后重启浏览器。";
+  "未找到本机宿主。请打开桌面应用 → 完整设置 → 浏览器 → 注册，然后重启浏览器。";
 const APP_UNAVAILABLE_MSG =
   "桌面应用未运行或已从托盘退出。请从托盘打开或重新启动。";
 const VAULT_LOCKED_MSG = "保险库已锁定。请先在桌面应用中解锁，再选择账号。";
@@ -63,7 +63,7 @@ async function rpc(type, extra) {
   return response;
 }
 
-async function lookupForHost(host) {
+async function ensureUnlocked() {
   let status;
   try {
     status = await rpc("getStatus");
@@ -84,8 +84,14 @@ async function lookupForHost(host) {
     };
   }
   if (status.unlocked !== true) {
-    return { ok: false, message: VAULT_LOCKED_MSG };
+    return { ok: false, code: "LOCKED", message: VAULT_LOCKED_MSG };
   }
+  return { ok: true };
+}
+
+async function lookupForHost(host) {
+  const gate = await ensureUnlocked();
+  if (!gate.ok) return gate;
 
   let lookup;
   try {
@@ -101,7 +107,7 @@ async function lookupForHost(host) {
     return { ok: false, message: APP_UNAVAILABLE_MSG };
   }
   if (lookup.type === "error" && lookup.code === "LOCKED") {
-    return { ok: false, message: VAULT_LOCKED_MSG };
+    return { ok: false, code: "LOCKED", message: VAULT_LOCKED_MSG };
   }
   if (lookup.allowed === false) {
     return {
@@ -118,22 +124,110 @@ async function lookupForHost(host) {
   };
 }
 
+function mapMutationFailure(response) {
+  if (!response) {
+    return { ok: false, message: HOST_NOT_FOUND_MSG };
+  }
+  if (response.code === "LOCKED" || response.unlocked === false) {
+    return { ok: false, code: "LOCKED", message: VAULT_LOCKED_MSG };
+  }
+  if (response.code === "APP_UNAVAILABLE" || response.appRunning === false) {
+    return { ok: false, message: APP_UNAVAILABLE_MSG };
+  }
+  if (response.code === "INVALID_HOST") {
+    return {
+      ok: false,
+      code: "INVALID_HOST",
+      message: "站点无效。请填写可规范化的 host（可粘贴完整登录 URL）。",
+    };
+  }
+  if (response.code === "NOT_FOUND") {
+    return { ok: false, code: "NOT_FOUND", message: "找不到该凭据，可能已被删除。" };
+  }
+  if (response.message && /[\u4e00-\u9fff]/.test(response.message)) {
+    return { ok: false, code: response.code || undefined, message: response.message };
+  }
+  if (response.code === "INVALID_REQUEST") {
+    return { ok: false, code: "INVALID_REQUEST", message: "请填写用户名和密码。" };
+  }
+  return {
+    ok: false,
+    code: response.code || undefined,
+    message: response.message ? mapNativeError(response.message) : "操作失败。",
+  };
+}
+
+async function mutateCredential(rpcType, payload) {
+  const gate = await ensureUnlocked();
+  if (!gate.ok) return gate;
+
+  let response;
+  try {
+    response = await rpc(rpcType, payload || {});
+  } catch (error) {
+    return {
+      ok: false,
+      message: error && error.message ? mapNativeError(error.message) : "操作失败。",
+    };
+  }
+
+  if (response.type === "error" || response.ok === false) {
+    return mapMutationFailure(response);
+  }
+
+  return {
+    ok: true,
+    type: response.type,
+    credential: response.credential || null,
+    credentials: Array.isArray(response.credentials) ? response.credentials : undefined,
+    normalizedHost: response.normalizedHost || null,
+  };
+}
+
 ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.type !== "ipass.lookup") {
+  if (!message || typeof message.type !== "string") {
     return false;
   }
-  const host = typeof message.host === "string" ? message.host : "";
-  if (!host) {
-    sendResponse({ ok: false, message: "缺少站点 host。" });
-    return false;
-  }
-  lookupForHost(host)
-    .then((result) => sendResponse(result))
-    .catch((error) => {
-      sendResponse({
-        ok: false,
-        message: error && error.message ? error.message : HOST_NOT_FOUND_MSG,
+
+  if (message.type === "ipass.lookup") {
+    const host = typeof message.host === "string" ? message.host : "";
+    if (!host) {
+      sendResponse({ ok: false, message: "缺少站点 host。" });
+      return false;
+    }
+    lookupForHost(host)
+      .then((result) => sendResponse(result))
+      .catch((error) => {
+        sendResponse({
+          ok: false,
+          message: error && error.message ? error.message : HOST_NOT_FOUND_MSG,
+        });
       });
-    });
-  return true;
+    return true;
+  }
+
+  if (
+    message.type === "ipass.addCredential" ||
+    message.type === "ipass.updateCredential" ||
+    message.type === "ipass.deleteCredential"
+  ) {
+    const rpcType = message.type.replace(/^ipass\./, "");
+    const payload = {};
+    if (typeof message.id === "string") payload.id = message.id;
+    if (typeof message.host === "string") payload.host = message.host;
+    if (typeof message.title === "string") payload.title = message.title;
+    if (typeof message.username === "string") payload.username = message.username;
+    if (typeof message.password === "string") payload.password = message.password;
+    mutateCredential(rpcType, payload)
+      .then((result) => sendResponse(result))
+      .catch((error) => {
+        sendResponse({
+          ok: false,
+          message: error && error.message ? error.message : HOST_NOT_FOUND_MSG,
+        });
+      });
+    return true;
+  }
+
+  return false;
 });

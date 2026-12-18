@@ -4,12 +4,12 @@
   const ROOT_ID = "ipass-inline-root";
 
   const HOST_NOT_FOUND_MSG =
-    "未找到本机宿主。请打开桌面应用 → 扩展 → 注册，然后重启浏览器。";
+    "未找到本机宿主。请打开桌面应用 → 完整设置 → 浏览器 → 注册，然后重启浏览器。";
   const APP_UNAVAILABLE_MSG =
     "桌面应用未运行或已从托盘退出。请从托盘打开或重新启动。";
   const VAULT_LOCKED_MSG = "保险库已锁定。请先在桌面应用中解锁，再选择账号。";
   const LOOKUP_BUSY_MSG = "正在向本机桌面应用查询…";
-  const PICK_ACCOUNT_MSG = "选择要填充的账号";
+  const PICK_ACCOUNT_MSG = "选择要填充的账号，或添加 / 编辑凭据";
   const NO_HTTP_MSG = "当前页不是 http/https 内网站点，无法查询凭据。";
 
   /** @type {WeakMap<Element, {passwordInput: HTMLInputElement, usernameInput: HTMLInputElement|null}>} */
@@ -20,6 +20,7 @@
   let panelOpenFor = null;
   let scanTimer = 0;
   let repositionTimer = 0;
+  let editingId = null;
 
   function ensureDetect() {
     return globalThis.intranetPassDetect || null;
@@ -37,7 +38,7 @@
   }
 
   function noMatchMessage(normalizedHost) {
-    return `没有匹配 ${normalizedHost} 的凭据。请在桌面应用凭据页保存该 host（可粘贴完整登录 URL）。`;
+    return `没有匹配 ${normalizedHost} 的凭据。可点击「添加凭据」。`;
   }
 
   function ensureRoot() {
@@ -182,6 +183,7 @@
     const existing = document.querySelector(`[${ATTR}="panel"]`);
     if (existing) existing.remove();
     panelOpenFor = null;
+    editingId = null;
   }
 
   function stylePanel(panel) {
@@ -191,9 +193,9 @@
       zIndex: "2147483647",
       pointerEvents: "auto",
       boxSizing: "border-box",
-      width: "280px",
+      width: "300px",
       maxWidth: "calc(100vw - 16px)",
-      maxHeight: "min(360px, calc(100vh - 16px))",
+      maxHeight: "min(420px, calc(100vh - 16px))",
       overflow: "auto",
       padding: "12px",
       borderRadius: "10px",
@@ -306,11 +308,11 @@
     }
   }
 
-  function styleCopyButton(button) {
+  function styleActionButton(button, danger) {
     Object.assign(button.style, {
       all: "unset",
       boxSizing: "border-box",
-      flex: "1",
+      flex: "1 1 calc(50% - 6px)",
       border: "1px solid #c5d0e2",
       background: "#f6f8fb",
       borderRadius: "6px",
@@ -318,12 +320,184 @@
       fontFamily: "inherit",
       fontSize: "12px",
       cursor: "pointer",
-      color: "#1b2430",
+      color: danger ? "#8a1f1f" : "#1b2430",
       textAlign: "center",
     });
   }
 
-  function renderAccountList(panel, credentials, pair) {
+  function stylePrimaryButton(button) {
+    Object.assign(button.style, {
+      all: "unset",
+      boxSizing: "border-box",
+      display: "block",
+      width: "100%",
+      border: "1px solid #0f766e",
+      background: "#0d9488",
+      borderRadius: "8px",
+      padding: "8px 10px",
+      fontFamily: "inherit",
+      fontSize: "13px",
+      cursor: "pointer",
+      color: "#fff",
+      textAlign: "center",
+      marginTop: "8px",
+    });
+  }
+
+  function hideForm(panel) {
+    editingId = null;
+    const form = panel.querySelector(`[${ATTR}="form"]`);
+    if (form) form.hidden = true;
+    const err = panel.querySelector(`[${ATTR}="form-error"]`);
+    if (err) {
+      err.hidden = true;
+      err.textContent = "";
+    }
+  }
+
+  function showForm(panel, mode, credential, defaultHost) {
+    const form = panel.querySelector(`[${ATTR}="form"]`);
+    if (!form) return;
+    editingId = mode === "edit" && credential ? credential.id : null;
+    const titleEl = form.querySelector(`[${ATTR}="form-title"]`);
+    if (titleEl) titleEl.textContent = mode === "edit" ? "编辑凭据" : "添加凭据";
+    form.querySelector(`[${ATTR}="field-host"]`).value = credential
+      ? credential.host || defaultHost || ""
+      : defaultHost || "";
+    form.querySelector(`[${ATTR}="field-title"]`).value = credential ? credential.title || "" : "";
+    form.querySelector(`[${ATTR}="field-username"]`).value = credential
+      ? credential.username || ""
+      : "";
+    form.querySelector(`[${ATTR}="field-password"]`).value = credential
+      ? credential.password || ""
+      : "";
+    const err = form.querySelector(`[${ATTR}="form-error"]`);
+    if (err) {
+      err.hidden = true;
+      err.textContent = "";
+    }
+    form.hidden = false;
+    positionPanel(panelOpenFor && panelOpenFor.anchor);
+  }
+
+  function buildForm(panel, defaultHost, pair) {
+    const form = document.createElement("div");
+    form.setAttribute(ATTR, "form");
+    form.hidden = true;
+    Object.assign(form.style, {
+      margin: "0 0 8px",
+      padding: "10px",
+      border: "1px solid #c5d0e2",
+      borderRadius: "8px",
+      background: "#fff",
+    });
+
+    const title = document.createElement("div");
+    title.setAttribute(ATTR, "form-title");
+    Object.assign(title.style, { fontWeight: "600", marginBottom: "8px" });
+    title.textContent = "添加凭据";
+
+    function labeledInput(attr, labelText, type) {
+      const label = document.createElement("label");
+      Object.assign(label.style, {
+        display: "block",
+        marginBottom: "8px",
+        fontSize: "12px",
+        color: "#4b5870",
+      });
+      label.append(labelText);
+      const input = document.createElement("input");
+      input.setAttribute(ATTR, attr);
+      input.type = type || "text";
+      Object.assign(input.style, {
+        display: "block",
+        boxSizing: "border-box",
+        width: "100%",
+        marginTop: "4px",
+        padding: "6px 8px",
+        border: "1px solid #c5d0e2",
+        borderRadius: "6px",
+        font: "inherit",
+        fontSize: "13px",
+        background: "#f6f8fb",
+        color: "#1b2430",
+      });
+      label.append(input);
+      return label;
+    }
+
+    const err = document.createElement("div");
+    err.setAttribute(ATTR, "form-error");
+    err.hidden = true;
+    Object.assign(err.style, {
+      margin: "0 0 8px",
+      fontSize: "12px",
+      color: "#8a1f1f",
+    });
+
+    const actions = document.createElement("div");
+    Object.assign(actions.style, { display: "flex", gap: "8px" });
+
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "保存";
+    Object.assign(save.style, {
+      all: "unset",
+      flex: "1",
+      boxSizing: "border-box",
+      border: "1px solid #0f766e",
+      background: "#0d9488",
+      borderRadius: "6px",
+      padding: "7px 8px",
+      fontFamily: "inherit",
+      fontSize: "13px",
+      cursor: "pointer",
+      color: "#fff",
+      textAlign: "center",
+    });
+    save.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      saveCredentialFromForm(panel, defaultHost, pair);
+    });
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "取消";
+    Object.assign(cancel.style, {
+      all: "unset",
+      flex: "1",
+      boxSizing: "border-box",
+      border: "1px solid #c5d0e2",
+      background: "#f6f8fb",
+      borderRadius: "6px",
+      padding: "7px 8px",
+      fontFamily: "inherit",
+      fontSize: "13px",
+      cursor: "pointer",
+      color: "#1b2430",
+      textAlign: "center",
+    });
+    cancel.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      hideForm(panel);
+    });
+
+    actions.append(save, cancel);
+    form.append(
+      title,
+      labeledInput("field-host", "站点", "text"),
+      labeledInput("field-title", "名称（可选）", "text"),
+      labeledInput("field-username", "用户名", "text"),
+      labeledInput("field-password", "密码", "password"),
+      err,
+      actions,
+    );
+    return form;
+  }
+
+  function renderAccountList(panel, credentials, pair, defaultHost) {
     const list = panel.querySelector(`[${ATTR}="accounts"]`);
     if (!list) return;
     list.innerHTML = "";
@@ -382,28 +556,28 @@
       const actions = document.createElement("div");
       Object.assign(actions.style, {
         display: "flex",
+        flexWrap: "wrap",
         gap: "6px",
         padding: "0 8px 8px",
       });
-      const copyUser = document.createElement("button");
-      copyUser.type = "button";
-      copyUser.textContent = "复制账号";
-      styleCopyButton(copyUser);
-      copyUser.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        copyCredentialField(panel, credential, "username");
-      });
-      const copyPass = document.createElement("button");
-      copyPass.type = "button";
-      copyPass.textContent = "复制密码";
-      styleCopyButton(copyPass);
-      copyPass.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        copyCredentialField(panel, credential, "password");
-      });
-      actions.append(copyUser, copyPass);
+
+      function addAction(label, handler, danger) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        styleActionButton(btn, danger);
+        btn.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          handler();
+        });
+        actions.append(btn);
+      }
+
+      addAction("复制账号", () => copyCredentialField(panel, credential, "username"));
+      addAction("复制密码", () => copyCredentialField(panel, credential, "password"));
+      addAction("编辑", () => showForm(panel, "edit", credential, defaultHost));
+      addAction("删除", () => deleteCredential(panel, credential, pair, defaultHost), true);
 
       item.append(button, actions);
       list.append(item);
@@ -442,15 +616,132 @@
     }
   }
 
-  async function lookupCredentials(host) {
-    const response = await ext.runtime.sendMessage({
-      type: "ipass.lookup",
-      host,
-    });
+  async function sendRpcMessage(message) {
+    const response = await ext.runtime.sendMessage(message);
     if (ext.runtime.lastError) {
       throw new Error(HOST_NOT_FOUND_MSG);
     }
     return response;
+  }
+
+  async function lookupCredentials(host) {
+    return sendRpcMessage({ type: "ipass.lookup", host });
+  }
+
+  async function refreshPanelCredentials(panel, pair, defaultHost) {
+    hideForm(panel);
+    setPanelStatus(panel, LOOKUP_BUSY_MSG, "");
+    let response;
+    try {
+      response = await lookupCredentials(defaultHost);
+    } catch (error) {
+      setPanelStatus(
+        panel,
+        error && error.message ? error.message : HOST_NOT_FOUND_MSG,
+        "error",
+      );
+      return;
+    }
+    if (!response || response.ok === false) {
+      setPanelStatus(
+        panel,
+        (response && response.message) || HOST_NOT_FOUND_MSG,
+        "error",
+      );
+      return;
+    }
+    const matchHost = response.normalizedHost || defaultHost;
+    const credentials = Array.isArray(response.credentials) ? response.credentials : [];
+    renderAccountList(panel, credentials, pair, defaultHost);
+    if (!credentials.length) {
+      setPanelStatus(panel, noMatchMessage(matchHost), "error");
+    } else {
+      setPanelStatus(panel, PICK_ACCOUNT_MSG, "");
+    }
+    positionPanel(panelOpenFor && panelOpenFor.anchor);
+  }
+
+  async function saveCredentialFromForm(panel, defaultHost, pair) {
+    const form = panel.querySelector(`[${ATTR}="form"]`);
+    if (!form) return;
+    const host = form.querySelector(`[${ATTR}="field-host"]`).value.trim();
+    const title = form.querySelector(`[${ATTR}="field-title"]`).value.trim();
+    const username = form.querySelector(`[${ATTR}="field-username"]`).value.trim();
+    const password = form.querySelector(`[${ATTR}="field-password"]`).value;
+    const err = form.querySelector(`[${ATTR}="form-error"]`);
+    function showErr(message) {
+      if (!err) return;
+      err.hidden = false;
+      err.textContent = message;
+    }
+    if (!host) {
+      showErr("请填写站点。");
+      return;
+    }
+    if (!username) {
+      showErr("请填写用户名。");
+      return;
+    }
+    if (!password) {
+      showErr("请填写密码。");
+      return;
+    }
+    if (err) {
+      err.hidden = true;
+      err.textContent = "";
+    }
+
+    const payload = {
+      type: editingId ? "ipass.updateCredential" : "ipass.addCredential",
+      host,
+      title: title || undefined,
+      username,
+      password,
+    };
+    if (editingId) payload.id = editingId;
+
+    let response;
+    try {
+      response = await sendRpcMessage(payload);
+    } catch (error) {
+      showErr(error && error.message ? error.message : "保存失败。");
+      return;
+    }
+    if (!response || response.ok === false) {
+      showErr((response && response.message) || "保存失败。");
+      if (response && response.code === "LOCKED") {
+        setPanelStatus(panel, VAULT_LOCKED_MSG, "error");
+      }
+      return;
+    }
+    showPanelToast(panel, editingId ? "已更新凭据" : "已添加凭据");
+    await refreshPanelCredentials(panel, pair, defaultHost);
+  }
+
+  async function deleteCredential(panel, credential, pair, defaultHost) {
+    const label = credential.username || credential.title || credential.host || "该凭据";
+    const confirmed = window.confirm(`确定删除「${label}」？此操作不可撤销。`);
+    if (!confirmed) return;
+    let response;
+    try {
+      response = await sendRpcMessage({
+        type: "ipass.deleteCredential",
+        id: credential.id,
+      });
+    } catch (error) {
+      setPanelStatus(
+        panel,
+        error && error.message ? error.message : "删除失败。",
+        "error",
+      );
+      return;
+    }
+    if (!response || response.ok === false) {
+      setPanelStatus(panel, (response && response.message) || "删除失败。", "error");
+      return;
+    }
+    showPanelToast(panel, "已删除凭据");
+    await refreshPanelCredentials(panel, pair, defaultHost);
   }
 
   async function openPanel(anchor, pair) {
@@ -500,15 +791,27 @@
       gap: "6px",
     });
 
-    panel.append(heading, hostLine, status, list);
+    const host = pageHost();
+    const form = buildForm(panel, host || "", pair);
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.textContent = "添加凭据";
+    stylePrimaryButton(addBtn);
+    addBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showForm(panel, "add", null, host || "");
+    });
+
+    panel.append(heading, hostLine, status, form, list, addBtn);
     root.appendChild(panel);
     panelOpenFor = { anchor, pair };
     positionPanel(anchor);
 
-    const host = pageHost();
     if (!host) {
       hostLine.textContent = location.href;
       setPanelStatus(panel, NO_HTTP_MSG, "error");
+      addBtn.hidden = true;
       return;
     }
     hostLine.textContent = host;
@@ -522,6 +825,7 @@
         error && error.message ? error.message : HOST_NOT_FOUND_MSG,
         "error",
       );
+      addBtn.hidden = true;
       return;
     }
 
@@ -531,6 +835,9 @@
         (response && response.message) || HOST_NOT_FOUND_MSG,
         "error",
       );
+      if (response && response.code === "LOCKED") {
+        addBtn.hidden = true;
+      }
       return;
     }
 
@@ -538,11 +845,10 @@
     const credentials = Array.isArray(response.credentials) ? response.credentials : [];
     if (!credentials.length) {
       setPanelStatus(panel, noMatchMessage(matchHost), "error");
-      return;
+    } else {
+      setPanelStatus(panel, PICK_ACCOUNT_MSG, "");
+      renderAccountList(panel, credentials, pair, host);
     }
-
-    setPanelStatus(panel, PICK_ACCOUNT_MSG, "");
-    renderAccountList(panel, credentials, pair);
     positionPanel(anchor);
   }
 

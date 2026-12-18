@@ -14,8 +14,9 @@
     }
   },
   "rules": [
-    "Vault must be unlocked before lookupCredentials returns secrets.",
-    "Host matching is exact after normalization against stored credential sites. Subdomain wildcards are rejected.",
+    "Vault must be unlocked before lookupCredentials, addCredential, updateCredential, or deleteCredential return or mutate secrets.",
+    "Locked vault mutations and lookups return LOCKED with no plaintext secrets.",
+    "Host matching and site fields use HostMatcher.normalize (exact match after normalization). Subdomain wildcards are rejected.",
     "Hosts with no matching credentials receive allowed=true and an empty credentials array.",
     "No network calls. Secrets stay on the local machine.",
     "Browser extensions request credentials only after the user clicks the toolbar icon or an in-page field icon; never auto-fill secrets on page load."
@@ -36,12 +37,39 @@
       "requestId": "string",
       "host": "location.host or URL",
       "purpose": "Return username/password pairs whose stored site/host matches the page host after normalization."
+    },
+    {
+      "type": "addCredential",
+      "requestId": "string",
+      "host": "site host or URL (normalized with HostMatcher)",
+      "title": "optional display name",
+      "username": "string",
+      "password": "string",
+      "purpose": "Create a credential in the unlocked vault. Returns credentialSaved."
+    },
+    {
+      "type": "updateCredential",
+      "requestId": "string",
+      "id": "existing credential id",
+      "host": "site host or URL (normalized with HostMatcher)",
+      "title": "optional display name",
+      "username": "string",
+      "password": "string",
+      "purpose": "Update an existing credential. Returns credentialSaved or NOT_FOUND."
+    },
+    {
+      "type": "deleteCredential",
+      "requestId": "string",
+      "id": "existing credential id",
+      "purpose": "Delete a credential. Returns credentialDeleted or NOT_FOUND."
     }
   ],
   "responses": {
     "pong": ["requestId", "unlocked", "appRunning"],
     "status": ["requestId", "unlocked", "appRunning"],
     "credentials": ["requestId", "unlocked", "allowed", "host", "normalizedHost", "credentials[]"],
+    "credentialSaved": ["requestId", "unlocked", "host", "normalizedHost", "credential", "credentials[]"],
+    "credentialDeleted": ["requestId", "unlocked", "appRunning"],
     "error": ["requestId", "code", "message", "unlocked", "appRunning"]
   },
   "credential": ["id", "title", "host", "username", "password"],
@@ -49,6 +77,7 @@
     "INVALID_REQUEST",
     "INVALID_HOST",
     "LOCKED",
+    "NOT_FOUND",
     "APP_UNAVAILABLE",
     "UNAUTHORIZED",
     "INTERNAL"

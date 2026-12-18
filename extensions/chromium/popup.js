@@ -2,7 +2,7 @@ const ext = globalThis.browser ?? globalThis.chrome;
 const HOST_NAME = "com.mmsuo.intranetpass";
 
 const HOST_NOT_FOUND_MSG =
-  "未找到本机宿主。请打开桌面应用 → 扩展 → 注册，然后重启浏览器。";
+  "未找到本机宿主。请打开桌面应用 → 完整设置 → 浏览器 → 注册，然后重启浏览器。";
 const APP_UNAVAILABLE_MSG =
   "桌面应用未运行或已从托盘退出。请从托盘打开或重新启动。";
 const VAULT_LOCKED_MSG = "保险库已锁定。请先在桌面应用中解锁，再点击图标。";
@@ -11,11 +11,25 @@ const hostEl = document.getElementById("host");
 const statusEl = document.getElementById("status");
 const toastEl = document.getElementById("toast");
 const accountsEl = document.getElementById("accounts");
+const actionsEl = document.getElementById("actions");
+const addEl = document.getElementById("add");
 const retryEl = document.getElementById("retry");
+const formEl = document.getElementById("form");
+const formTitleEl = document.getElementById("form-title");
+const formErrorEl = document.getElementById("form-error");
+const fieldHostEl = document.getElementById("field-host");
+const fieldTitleEl = document.getElementById("field-title");
+const fieldUsernameEl = document.getElementById("field-username");
+const fieldPasswordEl = document.getElementById("field-password");
+const formSaveEl = document.getElementById("form-save");
+const formCancelEl = document.getElementById("form-cancel");
 
 let currentTab = null;
+let currentHost = null;
 let lastCredential = null;
+let editingId = null;
 let toastTimer = 0;
+let vaultReady = false;
 
 function nextId() {
   return `ext-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -37,6 +51,16 @@ function showToast(message, kind) {
     toastEl.textContent = "";
     toastTimer = 0;
   }, 1600);
+}
+
+function setFormError(message) {
+  if (!message) {
+    formErrorEl.hidden = true;
+    formErrorEl.textContent = "";
+    return;
+  }
+  formErrorEl.hidden = false;
+  formErrorEl.textContent = message;
 }
 
 async function copyText(text) {
@@ -122,6 +146,29 @@ function mapNativeError(rawMessage) {
   return text;
 }
 
+function mapRpcFailure(response) {
+  if (!response) return HOST_NOT_FOUND_MSG;
+  if (response.code === "LOCKED" || response.unlocked === false) {
+    return VAULT_LOCKED_MSG;
+  }
+  if (response.code === "APP_UNAVAILABLE" || response.appRunning === false) {
+    return APP_UNAVAILABLE_MSG;
+  }
+  if (response.code === "INVALID_HOST") {
+    return "站点无效。请填写可规范化的 host（可粘贴完整登录 URL）。";
+  }
+  if (response.code === "NOT_FOUND") {
+    return "找不到该凭据，可能已被删除。";
+  }
+  if (response.message && /[\u4e00-\u9fff]/.test(response.message)) {
+    return response.message;
+  }
+  if (response.code === "INVALID_REQUEST") {
+    return "请填写用户名和密码。";
+  }
+  return response.message ? mapNativeError(response.message) : "操作失败。";
+}
+
 async function rpc(type, extra) {
   const request = { type, requestId: nextId(), ...(extra || {}) };
   let response;
@@ -172,6 +219,30 @@ async function fillTab(tabId, credential) {
   return results && results[0] ? results[0].result : { ok: false, reason: "no-result" };
 }
 
+function hideForm() {
+  editingId = null;
+  formEl.hidden = true;
+  setFormError("");
+  fieldHostEl.value = "";
+  fieldTitleEl.value = "";
+  fieldUsernameEl.value = "";
+  fieldPasswordEl.value = "";
+}
+
+function showForm(mode, credential) {
+  editingId = mode === "edit" && credential ? credential.id : null;
+  formTitleEl.textContent = mode === "edit" ? "编辑凭据" : "添加凭据";
+  fieldHostEl.value = credential
+    ? credential.host || currentHost || ""
+    : currentHost || "";
+  fieldTitleEl.value = credential ? credential.title || "" : "";
+  fieldUsernameEl.value = credential ? credential.username || "" : "";
+  fieldPasswordEl.value = credential ? credential.password || "" : "";
+  setFormError("");
+  formEl.hidden = false;
+  fieldUsernameEl.focus();
+}
+
 function renderAccounts(credentials) {
   accountsEl.innerHTML = "";
   if (!credentials.length) {
@@ -197,7 +268,8 @@ function renderAccounts(credentials) {
     });
 
     const actions = document.createElement("div");
-    actions.className = "copy-actions";
+    actions.className = "row-actions";
+
     const copyUser = document.createElement("button");
     copyUser.type = "button";
     copyUser.textContent = "复制账号";
@@ -206,6 +278,7 @@ function renderAccounts(credentials) {
       event.stopPropagation();
       copyCredentialField(credential, "username");
     });
+
     const copyPass = document.createElement("button");
     copyPass.type = "button";
     copyPass.textContent = "复制密码";
@@ -214,12 +287,30 @@ function renderAccounts(credentials) {
       event.stopPropagation();
       copyCredentialField(credential, "password");
     });
-    actions.append(copyUser, copyPass);
 
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.textContent = "编辑";
+    editBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showForm("edit", credential);
+    });
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "danger";
+    deleteBtn.textContent = "删除";
+    deleteBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      deleteCredential(credential);
+    });
+
+    actions.append(copyUser, copyPass, editBtn, deleteBtn);
     item.append(button, actions);
     accountsEl.append(item);
   });
-  // Keep the list visible even for a single match so copy actions stay available.
   accountsEl.hidden = false;
 }
 
@@ -249,13 +340,143 @@ async function fillSelected(credential) {
 }
 
 function noMatchMessage(normalizedHost) {
-  return `没有匹配 ${normalizedHost} 的凭据。请在桌面应用凭据页保存该 host（可粘贴完整登录 URL）。`;
+  return `没有匹配 ${normalizedHost} 的凭据。可点击下方「添加凭据」。`;
+}
+
+async function loadCredentials(options) {
+  const opts = options || {};
+  const autoFillSingle = opts.autoFillSingle === true;
+  hideForm();
+  accountsEl.hidden = true;
+  retryEl.hidden = true;
+  lastCredential = null;
+
+  let lookup;
+  try {
+    lookup = await rpc("lookupCredentials", { host: currentHost });
+  } catch (error) {
+    setStatus(
+      error && error.message ? mapNativeError(error.message) : "凭据查询失败。",
+      "error",
+    );
+    return [];
+  }
+  if (lookup.code === "APP_UNAVAILABLE" || lookup.appRunning === false) {
+    setStatus(APP_UNAVAILABLE_MSG, "error");
+    vaultReady = false;
+    actionsEl.hidden = true;
+    return [];
+  }
+  if (lookup.type === "error" && lookup.code === "LOCKED") {
+    setStatus(VAULT_LOCKED_MSG, "error");
+    vaultReady = false;
+    actionsEl.hidden = true;
+    return [];
+  }
+  if (lookup.allowed === false) {
+    setStatus(`当前站点 ${currentHost} 无法识别为有效 host，未填充。`, "error");
+    return [];
+  }
+
+  const matchHost = lookup.normalizedHost || currentHost;
+  const credentials = Array.isArray(lookup.credentials) ? lookup.credentials : [];
+  renderAccounts(credentials);
+  actionsEl.hidden = false;
+  addEl.hidden = false;
+
+  if (!credentials.length) {
+    setStatus(noMatchMessage(matchHost), "error");
+    return credentials;
+  }
+
+  if (credentials.length === 1 && autoFillSingle) {
+    await fillSelected(credentials[0]);
+    return credentials;
+  }
+  setStatus(
+    credentials.length === 1
+      ? "已找到匹配账号。可填充、复制或编辑。"
+      : "该站点有多条凭据。请选择要填充的账号。",
+  );
+  return credentials;
+}
+
+async function saveForm() {
+  const host = fieldHostEl.value.trim();
+  const title = fieldTitleEl.value.trim();
+  const username = fieldUsernameEl.value.trim();
+  const password = fieldPasswordEl.value;
+  if (!host) {
+    setFormError("请填写站点。");
+    return;
+  }
+  if (!username) {
+    setFormError("请填写用户名。");
+    return;
+  }
+  if (!password) {
+    setFormError("请填写密码。");
+    return;
+  }
+  setFormError("");
+  formSaveEl.disabled = true;
+  try {
+    const payload = {
+      host,
+      title: title || undefined,
+      username,
+      password,
+    };
+    const response = editingId
+      ? await rpc("updateCredential", { ...payload, id: editingId })
+      : await rpc("addCredential", payload);
+    if (response.type === "error" || response.ok === false) {
+      setFormError(mapRpcFailure(response));
+      if (response.code === "LOCKED") {
+        setStatus(VAULT_LOCKED_MSG, "error");
+        vaultReady = false;
+        actionsEl.hidden = true;
+      }
+      return;
+    }
+    hideForm();
+    showToast(editingId ? "已更新凭据" : "已添加凭据");
+    await loadCredentials({ autoFillSingle: false });
+  } catch (error) {
+    setFormError(error && error.message ? error.message : "保存失败。");
+  } finally {
+    formSaveEl.disabled = false;
+  }
+}
+
+async function deleteCredential(credential) {
+  const label = credential.username || credential.title || credential.host || "该凭据";
+  const confirmed = window.confirm(`确定删除「${label}」？此操作不可撤销。`);
+  if (!confirmed) return;
+  try {
+    const response = await rpc("deleteCredential", { id: credential.id });
+    if (response.type === "error" || response.ok === false) {
+      setStatus(mapRpcFailure(response), "error");
+      return;
+    }
+    showToast("已删除凭据");
+    if (lastCredential && lastCredential.id === credential.id) {
+      lastCredential = null;
+      retryEl.hidden = true;
+    }
+    await loadCredentials({ autoFillSingle: false });
+  } catch (error) {
+    setStatus(error && error.message ? error.message : "删除失败。", "error");
+  }
 }
 
 async function run() {
   accountsEl.hidden = true;
+  actionsEl.hidden = true;
   retryEl.hidden = true;
+  hideForm();
   lastCredential = null;
+  vaultReady = false;
   setStatus("正在向本机桌面应用查询…");
 
   currentTab = await activeTab();
@@ -271,6 +492,7 @@ async function run() {
     setStatus("当前页不是 http/https 内网站点，未填充。", "error");
     return;
   }
+  currentHost = host;
   hostEl.textContent = host;
 
   let status;
@@ -298,43 +520,25 @@ async function run() {
     return;
   }
 
-  let lookup;
-  try {
-    lookup = await rpc("lookupCredentials", { host });
-  } catch (error) {
-    setStatus(
-      error && error.message ? mapNativeError(error.message) : "凭据查询失败。",
-      "error",
-    );
-    return;
-  }
-  if (lookup.code === "APP_UNAVAILABLE" || lookup.appRunning === false) {
-    setStatus(APP_UNAVAILABLE_MSG, "error");
-    return;
-  }
-  if (lookup.type === "error" && lookup.code === "LOCKED") {
+  vaultReady = true;
+  await loadCredentials({ autoFillSingle: true });
+}
+
+addEl.addEventListener("click", () => {
+  if (!vaultReady) {
     setStatus(VAULT_LOCKED_MSG, "error");
     return;
   }
-  if (lookup.allowed === false) {
-    setStatus(`当前站点 ${host} 无法识别为有效 host，未填充。`, "error");
-    return;
-  }
+  showForm("add");
+});
 
-  const matchHost = lookup.normalizedHost || host;
-  const credentials = Array.isArray(lookup.credentials) ? lookup.credentials : [];
-  if (!credentials.length) {
-    setStatus(noMatchMessage(matchHost), "error");
-    return;
-  }
+formSaveEl.addEventListener("click", () => {
+  saveForm();
+});
 
-  renderAccounts(credentials);
-  if (credentials.length === 1) {
-    await fillSelected(credentials[0]);
-    return;
-  }
-  setStatus("该站点有多条凭据。请选择要填充的账号。");
-}
+formCancelEl.addEventListener("click", () => {
+  hideForm();
+});
 
 retryEl.addEventListener("click", () => {
   if (lastCredential) fillSelected(lastCredential);

@@ -5,7 +5,7 @@
 
 body {
   margin: 0;
-  width: 280px;
+  width: 300px;
   padding: 12px 14px 14px;
   background: #f6f8fb;
   color: #1b2430;
@@ -62,7 +62,10 @@ h1 {
 }
 
 .accounts .fill,
-#retry {
+#retry,
+#add,
+#form-save,
+#form-cancel {
   width: 100%;
   border: 0;
   background: #fff;
@@ -74,13 +77,16 @@ h1 {
 }
 
 .accounts .fill:hover,
-#retry:hover {
+#retry:hover,
+#add:hover {
   background: #f0f5fb;
 }
 
-#retry {
+#retry,
+#add {
   border: 1px solid #c5d0e2;
   border-radius: 8px;
+  text-align: center;
 }
 
 .accounts .title {
@@ -95,14 +101,15 @@ h1 {
   color: #4b5870;
 }
 
-.accounts .copy-actions {
+.accounts .row-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 8px 8px;
 }
 
-.accounts .copy-actions button {
-  flex: 1;
+.accounts .row-actions button {
+  flex: 1 1 calc(50% - 6px);
   border: 1px solid #c5d0e2;
   background: #f6f8fb;
   border-radius: 6px;
@@ -113,9 +120,14 @@ h1 {
   color: #1b2430;
 }
 
-.accounts .copy-actions button:hover {
+.accounts .row-actions button:hover {
   border-color: #1656b0;
   background: #fff;
+}
+
+.accounts .row-actions button.danger:hover {
+  border-color: #b91c1c;
+  color: #8a1f1f;
 }
 
 .toast {
@@ -129,7 +141,12 @@ h1 {
   line-height: 1.4;
 }
 
-.toast[hidden] {
+.toast[hidden],
+.form[hidden],
+.toolbar-actions[hidden],
+.form-error[hidden],
+#retry[hidden],
+.accounts[hidden] {
   display: none;
 }
 
@@ -137,4 +154,78 @@ h1 {
   border-color: #e3b4b4;
   background: #fff5f5;
   color: #8a1f1f;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form {
+  margin: 0 0 10px;
+  padding: 10px;
+  border: 1px solid #c5d0e2;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.form-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form label {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #4b5870;
+}
+
+.form input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid #c5d0e2;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: #1b2430;
+  background: #f6f8fb;
+}
+
+.form-error {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #8a1f1f;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#form-save,
+#form-cancel {
+  border: 1px solid #c5d0e2;
+  border-radius: 6px;
+  text-align: center;
+  background: #0d9488;
+  color: #fff;
+}
+
+#form-cancel {
+  background: #f6f8fb;
+  color: #1b2430;
+}
+
+#form-save:hover {
+  filter: brightness(0.95);
+}
+
+#form-cancel:hover {
+  background: #eef2f7;
 }
