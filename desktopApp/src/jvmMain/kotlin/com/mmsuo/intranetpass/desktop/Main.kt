@@ -16,6 +16,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.mmsuo.intranetpass.App
 import com.mmsuo.intranetpass.desktop.ipc.LoopbackBridge
 import com.mmsuo.intranetpass.desktop.ipc.NativeHostRegistrar
+import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.vault.VaultSession
 import kotlin.system.exitProcess
@@ -51,17 +52,23 @@ fun main(args: Array<String>) {
     if (!autoRegister.ok) {
         System.err.println("Native Messaging 自动注册失败：${autoRegister.message}")
     }
-    val hostStatus = NativeHostRegistrar.status()
-    val bridgeStatus = loopback.fold(
-        onSuccess = { server ->
-            val base = server.status()
-            base.copy(
-                nativeMessagingReady = hostStatus.registered,
-                detail = "${base.detail} · ${hostStatus.detail}",
-            )
-        },
+
+    val loopbackBase = loopback.fold(
+        onSuccess = { it.status() },
         onFailure = { LoopbackBridge.unavailable("回环桥接未能启动：${it.message}") },
     )
+
+    fun refreshHostStatus(): NativeHostRegistrar.Status = NativeHostRegistrar.status()
+
+    fun composeBridge(hostStatus: NativeHostRegistrar.Status): BridgeStatus {
+        if (!loopback.isSuccess) return loopbackBase
+        return loopbackBase.copy(
+            nativeMessagingReady = hostStatus.registered,
+            detail = "${loopbackBase.detail} · ${hostStatus.detail}",
+        )
+    }
+
+    val initialHost = refreshHostStatus()
     Runtime.getRuntime().addShutdownHook(
         Thread {
             loopback.getOrNull()?.stop()
@@ -76,18 +83,50 @@ fun main(args: Array<String>) {
                 BitmapPainter(useResource("intranetpass-tray.png", ::loadImageBitmap))
             }
             var windowVisible by remember { mutableStateOf(true) }
+            var unlocked by remember { mutableStateOf(false) }
+            var hostStatus by remember { mutableStateOf(initialHost) }
+            var bridgeStatus by remember { mutableStateOf(composeBridge(initialHost)) }
+            var showFirstRunChecklist by remember {
+                mutableStateOf(!UiPrefs.isFirstRunChecklistDismissed())
+            }
+            var trayHideNotice by remember { mutableStateOf<String?>(null) }
             val hideToTray = isTraySupported
+
+            fun applyHostRefresh() {
+                val status = refreshHostStatus()
+                hostStatus = status
+                bridgeStatus = composeBridge(status)
+            }
+
+            fun trayTooltip(): String {
+                val lock = if (unlocked) "已解锁" else "已锁定"
+                return if (unlocked && !hostStatus.registered) {
+                    "内网密码填充 · $lock · 宿主未注册"
+                } else {
+                    "内网密码填充 · $lock"
+                }
+            }
 
             if (hideToTray) {
                 Tray(
                     icon = trayIcon,
-                    tooltip = "内网密码填充",
+                    tooltip = trayTooltip(),
                     onAction = { windowVisible = true },
                     menu = {
                         Item(
                             text = "打开主窗口",
                             onClick = { windowVisible = true },
                         )
+                        if (unlocked) {
+                            Item(
+                                text = "锁定保险库",
+                                onClick = {
+                                    session.lock()
+                                    unlocked = false
+                                    windowVisible = true
+                                },
+                            )
+                        }
                         Separator()
                         Item(
                             text = "退出",
@@ -100,7 +139,12 @@ fun main(args: Array<String>) {
             Window(
                 onCloseRequest = {
                     if (hideToTray) {
-                        windowVisible = false
+                        if (UiPrefs.consumeFirstTrayHideToast()) {
+                            // Keep window visible long enough for the snackbar, then hide.
+                            trayHideNotice = "已隐藏到托盘，扩展仍可用；退出请用托盘菜单。"
+                        } else {
+                            windowVisible = false
+                        }
                     } else {
                         exitApplication()
                     }
@@ -112,16 +156,31 @@ fun main(args: Array<String>) {
             ) {
                 App(
                     session = session,
+                    unlocked = unlocked,
+                    onUnlockedChange = { unlocked = it },
                     bridgeStatus = bridgeStatus,
                     nativeHostDetail = hostStatus.detail,
                     nativeHostPath = hostStatus.hostPath,
+                    nativeHostRegistered = hostStatus.registered,
                     nativeHostAutoRegisterError = autoRegister.takeUnless { it.ok }?.message,
+                    showFirstRunChecklist = showFirstRunChecklist,
+                    onDismissFirstRunChecklist = {
+                        UiPrefs.dismissFirstRunChecklist()
+                        showFirstRunChecklist = false
+                    },
+                    trayHideNotice = trayHideNotice,
+                    onTrayHideNoticeShown = {
+                        trayHideNotice = null
+                        windowVisible = false
+                    },
                     onRegisterNativeHost = {
                         val result = NativeHostRegistrar.register()
+                        applyHostRefresh()
                         if (result.ok) Result.success(result.message) else Result.failure(IllegalStateException(result.message))
                     },
                     onUnregisterNativeHost = {
                         val result = NativeHostRegistrar.unregister()
+                        applyHostRefresh()
                         if (result.ok) Result.success(result.message) else Result.failure(IllegalStateException(result.message))
                     },
                 )

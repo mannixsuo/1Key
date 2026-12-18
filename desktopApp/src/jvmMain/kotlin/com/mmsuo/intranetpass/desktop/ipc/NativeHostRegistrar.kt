@@ -8,7 +8,6 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
 import kotlin.io.path.exists
-import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.writeText
 
@@ -42,9 +41,10 @@ object NativeHostRegistrar {
         userHome: String = System.getProperty("user.home").orEmpty(),
         userDir: String = System.getProperty("user.dir").orEmpty(),
         appPath: String? = System.getProperty("jpackage.app-path"),
+        runCommand: (List<String>) -> Int = ::runProcess,
     ): Status {
         val host = locateHost(osName, env, userHome, userDir, appPath)
-        val registered = isRegistered(osName, userHome, env)
+        val registered = isRegistered(osName, userHome, env, runCommand)
         val detail = when {
             host == null -> "未找到 Native Messaging 宿主。请先安装桌面应用，或在开发环境运行 prepareNativeHost。"
             registered -> "已注册 ${BridgeProtocol.HOST_NAME}，宿主：$host"
@@ -300,15 +300,24 @@ object NativeHostRegistrar {
         osName: String,
         userHome: String,
         env: (String) -> String?,
+        runCommand: (List<String>) -> Int,
     ): Boolean {
         if (osName.lowercase().contains("win")) {
-            val manifest = manifestDir(osName, env, userHome).resolve("${BridgeProtocol.HOST_NAME}.chrome.json")
-            return manifest.isRegularFile()
+            return windowsRegistryKeys().any { key ->
+                runCommand(listOf("reg", "query", key)) == 0
+            }
         }
         val chrome = chromeManifestTargets(osName, userHome).firstOrNull()
             ?.resolve("${BridgeProtocol.HOST_NAME}.json")
         return chrome?.isRegularFile() == true
     }
+
+    internal fun windowsRegistryKeys(hostName: String = BridgeProtocol.HOST_NAME): List<String> = listOf(
+        "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\$hostName",
+        "HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\$hostName",
+        "HKCU\\Software\\Chromium\\NativeMessagingHosts\\$hostName",
+        "HKCU\\Software\\Mozilla\\NativeMessagingHosts\\$hostName",
+    )
 
     private fun nativeHostPath(hostPath: Path, osName: String): String {
         val absolute = hostPath.toAbsolutePath().normalize()

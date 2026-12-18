@@ -1,6 +1,12 @@
 const ext = globalThis.browser ?? globalThis.chrome;
 const HOST_NAME = "com.mmsuo.intranetpass";
 
+const HOST_NOT_FOUND_MSG =
+  "未找到本机宿主。请打开桌面应用 → 扩展 → 注册，然后重启浏览器。";
+const APP_UNAVAILABLE_MSG =
+  "桌面应用未运行或已从托盘退出。请从托盘打开或重新启动。";
+const VAULT_LOCKED_MSG = "保险库已锁定。请先在桌面应用中解锁，再点击图标。";
+
 const hostEl = document.getElementById("host");
 const statusEl = document.getElementById("status");
 const accountsEl = document.getElementById("accounts");
@@ -18,7 +24,11 @@ function setStatus(message, kind) {
   statusEl.className = `status${kind ? ` ${kind}` : ""}`;
 }
 
-function pageHost(url) {
+/**
+ * Align with desktop HostMatcher.normalize for http(s) page URLs:
+ * lowercase hostname, strip port / path / userinfo.
+ */
+function normalizePageHost(url) {
   let parsed;
   try {
     parsed = new URL(url);
@@ -26,7 +36,38 @@ function pageHost(url) {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  return parsed.host;
+  const host = (parsed.hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  return host || null;
+}
+
+function mapNativeError(rawMessage) {
+  const text = (rawMessage || "").toString();
+  const lower = text.toLowerCase();
+  if (
+    lower.includes("specified native messaging host") ||
+    (lower.includes("native messaging host") && lower.includes("not found")) ||
+    lower.includes("host not found") ||
+    (lower.includes("找不到") && lower.includes("host")) ||
+    (lower.includes("access denied") && lower.includes("native"))
+  ) {
+    return HOST_NOT_FOUND_MSG;
+  }
+  if (
+    lower.includes("app_unavailable") ||
+    lower.includes("desktop app is not running") ||
+    lower.includes("loopback is unreachable") ||
+    lower.includes("桌面应用未运行")
+  ) {
+    return APP_UNAVAILABLE_MSG;
+  }
+  if (!text.trim()) {
+    return HOST_NOT_FOUND_MSG;
+  }
+  // Never surface raw English browser host-not-found variants alone.
+  if (/native messaging/i.test(text) && /host/i.test(text)) {
+    return HOST_NOT_FOUND_MSG;
+  }
+  return text;
 }
 
 async function rpc(type, extra) {
@@ -35,21 +76,17 @@ async function rpc(type, extra) {
   try {
     response = await ext.runtime.sendNativeMessage(HOST_NAME, request);
   } catch (error) {
-    const failure = new Error(
-      error && error.message
-        ? error.message
-        : "无法连接 Native Messaging 宿主。请先注册宿主并启动桌面应用。",
-    );
+    const failure = new Error(mapNativeError(error && error.message));
     failure.nativeUnavailable = true;
     throw failure;
   }
   if (ext.runtime.lastError) {
-    const failure = new Error(ext.runtime.lastError.message);
+    const failure = new Error(mapNativeError(ext.runtime.lastError.message));
     failure.nativeUnavailable = true;
     throw failure;
   }
   if (!response) {
-    const failure = new Error("Native Messaging 没有返回结果。请确认已注册宿主 com.mmsuo.intranetpass。");
+    const failure = new Error(HOST_NOT_FOUND_MSG);
     failure.nativeUnavailable = true;
     throw failure;
   }
@@ -134,6 +171,10 @@ async function fillSelected(credential) {
   }
 }
 
+function noMatchMessage(normalizedHost) {
+  return `没有匹配 ${normalizedHost} 的凭据。请在桌面应用凭据页保存该 host（可粘贴完整登录 URL）。`;
+}
+
 async function run() {
   accountsEl.hidden = true;
   retryEl.hidden = true;
@@ -147,7 +188,7 @@ async function run() {
     return;
   }
 
-  const host = pageHost(currentTab.url);
+  const host = normalizePageHost(currentTab.url);
   if (!host) {
     hostEl.textContent = currentTab.url;
     setStatus("当前页不是 http/https 内网站点，未填充。", "error");
@@ -160,20 +201,23 @@ async function run() {
     status = await rpc("getStatus");
   } catch (error) {
     setStatus(
-      error && error.message
-        ? error.message
-        : "无法连接 Native Messaging 宿主。请先注册宿主并启动桌面应用。",
+      error && error.message ? error.message : HOST_NOT_FOUND_MSG,
       "error",
     );
     return;
   }
 
-  if (status.appRunning === false) {
-    setStatus("桌面应用未运行。请先启动「内网密码填充」，再点击图标。", "error");
+  if (status.appRunning === false || status.code === "APP_UNAVAILABLE") {
+    setStatus(
+      status.message && /[\u4e00-\u9fff]/.test(status.message)
+        ? status.message
+        : APP_UNAVAILABLE_MSG,
+      "error",
+    );
     return;
   }
   if (status.unlocked !== true) {
-    setStatus("保险库已锁定。请先在桌面应用中解锁，再点击图标。", "error");
+    setStatus(VAULT_LOCKED_MSG, "error");
     return;
   }
 
@@ -181,11 +225,18 @@ async function run() {
   try {
     lookup = await rpc("lookupCredentials", { host });
   } catch (error) {
-    setStatus(error && error.message ? error.message : "凭据查询失败。", "error");
+    setStatus(
+      error && error.message ? mapNativeError(error.message) : "凭据查询失败。",
+      "error",
+    );
+    return;
+  }
+  if (lookup.code === "APP_UNAVAILABLE" || lookup.appRunning === false) {
+    setStatus(APP_UNAVAILABLE_MSG, "error");
     return;
   }
   if (lookup.type === "error" && lookup.code === "LOCKED") {
-    setStatus("保险库已锁定。请先在桌面应用中解锁，再点击图标。", "error");
+    setStatus(VAULT_LOCKED_MSG, "error");
     return;
   }
   if (lookup.allowed === false) {
@@ -193,9 +244,10 @@ async function run() {
     return;
   }
 
+  const matchHost = lookup.normalizedHost || host;
   const credentials = Array.isArray(lookup.credentials) ? lookup.credentials : [];
   if (!credentials.length) {
-    setStatus("该站点没有已保存的用户名和密码。", "error");
+    setStatus(noMatchMessage(matchHost), "error");
     return;
   }
 
@@ -212,5 +264,8 @@ retryEl.addEventListener("click", () => {
 });
 
 run().catch((error) => {
-  setStatus(error && error.message ? error.message : "扩展查询失败。", "error");
+  setStatus(
+    error && error.message ? mapNativeError(error.message) : "扩展查询失败。",
+    "error",
+  );
 });

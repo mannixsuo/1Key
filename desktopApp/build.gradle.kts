@@ -20,6 +20,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
             implementation(project(":shared"))
         }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }
 
