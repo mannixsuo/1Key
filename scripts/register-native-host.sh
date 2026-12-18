@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Register the Native Messaging host for the current user on Linux or macOS.
-# Works from a source checkout and from a packaged app image.
+# Register Native Messaging for the current user on Linux or macOS.
+# Points browsers at a thin trampoline that re-execs the desktop app with
+# --native-messaging (Chromium cannot pass argv in the NM manifest).
 # Usage:
 #   ./scripts/register-native-host.sh
 #   NATIVE_HOST_PATH=/path/to/intranetpass-nmh ./scripts/register-native-host.sh
@@ -31,6 +32,9 @@ resolve_host() {
     "$SCRIPT_DIR/../desktopApp/build/native-host/intranetpass-nmh"
     "/opt/intranetpasswordautofill/bin/intranetpass-nmh"
     "/Applications/IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh"
+    # Fall back to the desktop binary itself (needs --native-messaging trampoline for browsers).
+    "$SCRIPT_DIR/bin/IntranetPasswordAutofill"
+    "/opt/intranetpasswordautofill/bin/IntranetPasswordAutofill"
   )
   local candidate
   for candidate in "${candidates[@]}"; do
@@ -44,7 +48,7 @@ resolve_host() {
 
 HOST_PATH="$(resolve_host || true)"
 if [[ -z "${HOST_PATH}" || ! -e "$HOST_PATH" ]]; then
-  echo "Native host launcher is missing." >&2
+  echo "Desktop app / Native Messaging trampoline is missing." >&2
   echo "Packaged install: run this script from the app directory, or set NATIVE_HOST_PATH." >&2
   echo "Development: ./gradlew :desktopApp:prepareNativeHost" >&2
   exit 1
@@ -120,5 +124,5 @@ fi
 
 echo
 echo "Registered $HOST_NAME for Chrome extension $CHROME_EXTENSION_ID and Firefox $FIREFOX_EXTENSION_ID"
-echo "Host launcher: $HOST_PATH"
-echo "Start the desktop app so the host can reach the loopback pairing file."
+echo "Host path: $HOST_PATH"
+echo "Start only the desktop app. The trampoline briefly re-execs it with --native-messaging."

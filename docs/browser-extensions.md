@@ -19,15 +19,16 @@
 
 若 Edge 或 Chrome 显示了不同 ID，设置 `CHROME_EXTENSION_ID` 后重新运行注册脚本。
 
-## 先注册 Native Messaging 宿主
+## 先启动桌面应用（自动注册）
 
-桌面应用必须处于运行且已解锁状态。每次启动桌面应用会自动为当前用户注册打包宿主；失败时可用应用 **扩展** 页、安装目录脚本，或 `--register-native-host`（见 [`install.md`](install.md)）。
+桌面应用必须处于运行且已解锁状态。Native Messaging 与桌面应用是同一入口：启动应用即会自动为当前用户注册；失败时可用 **扩展** 页或 `--register-native-host`（见 [`install.md`](install.md)）。不必单独启动任何宿主进程。
 
 从源码开发时：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
 ./scripts/register-native-host.sh
+./gradlew :desktopApp:run
 ```
 
 Windows：
@@ -35,12 +36,7 @@ Windows：
 ```bat
 gradlew.bat :desktopApp:prepareNativeHost
 powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
-```
-
-然后启动桌面应用：
-
-```bash
-./gradlew :desktopApp:run
+gradlew.bat :desktopApp:run
 ```
 
 ## 在 Edge 中加载未打包扩展

@@ -38,17 +38,17 @@ fun ExtensionsScreen(
     ) {
         Text("浏览器扩展", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
-        Text("扩展通过 Native Messaging 宿主 com.mmsuo.intranetpass 查询本机保险库。请先启动并解锁桌面应用，再在浏览器中加载扩展。")
+        Text("扩展通过 Native Messaging（com.mmsuo.intranetpass）查询本机保险库。宿主就是本桌面应用，无需再启动第二个进程。请先启动并解锁，再在浏览器中加载扩展。")
         Spacer(Modifier.height(8.dp))
         Text(
-            "桌面应用每次启动会自动为当前用户注册宿主；若自动注册失败，可在此手动重试。",
+            "每次启动会自动为当前用户注册；Windows 清单指向本程序，Linux / macOS 指向同目录短跳板（再 exec 本程序 --native-messaging）。失败时可在此手动重试。",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(16.dp))
         Text(detail)
         if (!nativeHostPath.isNullOrBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text("宿主：$nativeHostPath", style = MaterialTheme.typography.bodySmall)
+            Text("注册路径：$nativeHostPath", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(16.dp))
         Button(

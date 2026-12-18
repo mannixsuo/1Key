@@ -3,8 +3,8 @@ package com.mmsuo.intranetpass.desktop
 import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingHost
 
 /**
- * Entry point launched by Chrome, Edge, and Firefox.
- * stdout is reserved for Native Messaging frames; logs go to stderr.
+ * Legacy Gradle entry (`runNativeMessagingHost`). Prefer the desktop [main]
+ * with [--native-messaging] so browsers and packaging share one binary.
  */
 fun main() {
     NativeMessagingHost.runStdio()

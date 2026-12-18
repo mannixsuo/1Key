@@ -7,7 +7,7 @@
 ## 传输
 
 1. **Native Messaging（优先）**  
-   浏览器拉起已注册的宿主。安装包中是 `bin/intranetpass-nmh`（Windows 为应用目录下的 `intranetpass-nmh.bat`），使用自带运行时。开发环境才是 `desktopApp/build/native-host/intranetpass-nmh`。帧格式：4 字节小端长度 + UTF-8 JSON。宿主进程把请求转到已启动桌面应用的回环接口。
+   浏览器短暂拉起**同一桌面应用**入口：Windows 为 `IntranetPasswordAutofill.exe`（识别扩展 origin 后进入 stdio 模式）；Linux / macOS 为 `intranetpass-nmh` 短跳板，再 `exec` 桌面程序 `--native-messaging`。开发环境是 `desktopApp/build/native-host/intranetpass-nmh`（同样调用 `MainKt --native-messaging`）。帧格式：4 字节小端长度 + UTF-8 JSON。该短生命周期进程把请求转到已在运行的桌面回环接口后退出——不是需要用户单独启动的第二个应用。
 
 2. **Loopback 回退**  
    桌面应用启动后监听 `127.0.0.1:<临时端口>`，路径 `POST /v1/rpc`。配对信息写在数据目录的 `bridge.json`：
@@ -38,9 +38,9 @@
 
 ## 注册 Native Messaging 宿主
 
-桌面应用每次启动会自动把当前用户清单指向打包后的宿主；应用内 **扩展** 页、安装目录脚本和 `--register-native-host` 可作为备用。完整步骤见 [`install.md`](install.md)。
+桌面应用每次启动会自动把当前用户清单指向**桌面应用本身**（Windows）或同目录短跳板（Linux / macOS）；应用内 **扩展** 页、安装目录脚本和 `--register-native-host` 可作为备用。完整步骤见 [`install.md`](install.md)。
 
-开发环境先生成 Gradle 包装脚本：
+开发环境先生成 Gradle 跳板（调用同一 `MainKt` + `--native-messaging`）：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
@@ -59,7 +59,7 @@ gradlew.bat :desktopApp:prepareNativeHost
 powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 ```
 
-脚本会依次查找 `NATIVE_HOST_PATH`、安装目录中的打包宿主、`/opt/intranetpasswordautofill`，以及开发用的 `desktopApp/build/native-host`。清单写在应用数据目录的 `native-messaging/` 下，避免指向随后被清理的构建产物。
+脚本会依次查找 `NATIVE_HOST_PATH` / `INTRANETPASS_NATIVE_HOST`、安装目录中的桌面程序（或 Unix 跳板）、以及开发用的 `desktopApp/build/native-host`。清单写在应用数据目录的 `native-messaging/` 下。
 
 默认允许的扩展 ID：
 
@@ -84,7 +84,7 @@ Firefox：
 | macOS | `~/Library/Application Support/Mozilla/NativeMessagingHosts/` |
 | Linux | `~/.mozilla/native-messaging-hosts/` |
 
-清单里的 `path` 必须指向可执行包装脚本。Linux / macOS 要求绝对路径。
+清单里的 `path` 必须是绝对路径，指向桌面程序（Windows）或 `--native-messaging` 短跳板（Linux / macOS）。
 
 ## 扩展
 
