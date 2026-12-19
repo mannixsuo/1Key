@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop.ipc
+package com.mmsuo.onekey.desktop.ipc
 
 import kotlin.test.Test
 import kotlin.test.assertFalse

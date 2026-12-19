@@ -1,8 +1,9 @@
-package com.mmsuo.intranetpass.desktop
+package com.mmsuo.onekey.desktop
 
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
+import kotlin.collections.iterator
 
 /**
  * OpenJDK's Windows fontconfig defines `sequence.allfonts.UTF-8.{hi,ja,ko}` but not

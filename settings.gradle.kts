@@ -1,4 +1,4 @@
-rootProject.name = "intranet-password-autofill"
+rootProject.name = "1Key"
 
 pluginManagement {
     repositories {

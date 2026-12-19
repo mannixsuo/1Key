@@ -8,11 +8,11 @@ import kotlinx.serialization.Serializable
  */
 object BridgeProtocol {
     const val VERSION = 1
-    const val HOST_NAME = "com.mmsuo.intranetpass"
+    const val HOST_NAME = "com.mmsuo.1key"
     const val LOOPBACK_HOST = "127.0.0.1"
     const val RPC_PATH = "/v1/rpc"
     const val PAIRING_FILE_NAME = "bridge.json"
-    const val TOKEN_HEADER = "X-IntranetPass-Token"
+    const val TOKEN_HEADER = "X-1key-Token"
     const val MAX_MESSAGE_BYTES = 1_048_576
 
     const val TYPE_PING = "ping"

@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop.ipc
+package com.mmsuo.onekey.desktop.ipc
 
 /**
  * 浏览器如何把桌面二进制当作 Native Messaging 宿主拉起。

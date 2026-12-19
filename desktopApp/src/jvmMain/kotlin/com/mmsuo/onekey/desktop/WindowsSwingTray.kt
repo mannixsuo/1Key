@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop
+package com.mmsuo.onekey.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import java.awt.Font
 import java.awt.GraphicsEnvironment
+import java.awt.Image
 import java.awt.MouseInfo
 import java.awt.SystemTray
 import java.awt.TrayIcon
@@ -108,7 +109,7 @@ fun WindowsSwingTray(
 }
 
 private class SwingTrayHost(
-    icon: java.awt.Image,
+    icon: Image,
     private val onAction: () -> Unit,
 ) {
     private val menuFont: Font = WindowsSwingTrayFonts.menuFont()
@@ -158,7 +159,7 @@ private class SwingTrayHost(
         }
     }
 
-    fun setIcon(image: java.awt.Image) {
+    fun setIcon(image: Image) {
         if (trayIcon.image !== image) {
             trayIcon.image = image
         }

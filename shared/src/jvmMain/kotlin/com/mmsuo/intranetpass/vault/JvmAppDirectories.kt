@@ -4,9 +4,9 @@ import java.nio.file.Path
 import kotlin.io.path.Path
 
 object JvmAppDirectories {
-    const val DATA_DIR_ENV = "INTRANETPASS_DATA_DIR"
-    const val APP_FOLDER_WINDOWS = "IntranetPasswordAutofill"
-    const val APP_FOLDER_UNIX = "intranet-password-autofill"
+    const val DATA_DIR_ENV = "1KEY_DATA_DIR"
+    const val APP_FOLDER_WINDOWS = "1Key"
+    const val APP_FOLDER_UNIX = "1key"
     const val VAULT_FILE_NAME = "vault.ipvault"
 
     fun defaultDataDir(

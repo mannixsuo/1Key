@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop
+package com.mmsuo.onekey.desktop
 
 import com.mmsuo.intranetpass.vault.JvmAppDirectories
 import java.nio.file.Files

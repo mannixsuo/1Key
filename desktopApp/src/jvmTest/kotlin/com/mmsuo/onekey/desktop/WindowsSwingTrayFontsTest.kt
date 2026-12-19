@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop
+package com.mmsuo.onekey.desktop
 
 import java.awt.Font
 import kotlin.test.Test

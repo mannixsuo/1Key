@@ -1,7 +1,8 @@
-package com.mmsuo.intranetpass.desktop.ipc
+package com.mmsuo.onekey.desktop.ipc
 
 import com.mmsuo.intranetpass.ipc.BridgeProtocol
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -147,7 +148,7 @@ class NativeHostRegistrarTest {
 
     @Test
     fun chromeManifestPointsAtGivenHostPath() {
-        val host = java.nio.file.Path.of("C:", "Apps", "IntranetPasswordAutofill.exe")
+        val host = Path.of("C:", "Apps", "IntranetPasswordAutofill.exe")
         val json = NativeHostRegistrar.chromeManifestJson(host, "abc123", "Windows 11")
         assertTrue(json.contains("\"path\":"))
         assertTrue(json.contains("IntranetPasswordAutofill.exe"))

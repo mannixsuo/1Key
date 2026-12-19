@@ -29,34 +29,34 @@ kotlin {
 
 compose.desktop {
     application {
-        mainClass = "com.mmsuo.intranetpass.desktop.MainKt"
+        mainClass = "com.mmsuo.onekey.desktop.MainKt"
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "IntranetPasswordAutofill"
+            packageName = "1Key"
             packageVersion = "0.1.0"
             description = "1Key desktop vault"
             vendor = "mmsuo"
             includeAllModules = true
             linux {
-                iconFile.set(project.file("icons/intranetpass.png"))
+                iconFile.set(project.file("icons/1key.png"))
                 shortcut = true
                 menuGroup = "Office"
                 appCategory = "Office"
                 debMaintainer = "mmsuo <mmsuo@localhost>"
             }
             windows {
-                iconFile.set(project.file("icons/intranetpass.ico"))
+                iconFile.set(project.file("icons/1key.ico"))
                 shortcut = true
                 menu = true
-                menuGroup = "IntranetPasswordAutofill"
+                menuGroup = "1Key"
                 dirChooser = true
                 perUserInstall = true
                 upgradeUuid = "8f3c2a11-6d4e-4b91-9c2a-1a7e5b0d4f22"
             }
             macOS {
-                iconFile.set(project.file("icons/intranetpass.icns"))
-                bundleID = "com.mmsuo.intranetpass"
+                iconFile.set(project.file("icons/1key.icns"))
+                bundleID = "com.mmsuo.onekey"
                 dockName = "1Key"
             }
         }
@@ -64,9 +64,9 @@ compose.desktop {
 }
 
 val nativeHostDir = layout.buildDirectory.dir("native-host")
-val desktopMainClass = "com.mmsuo.intranetpass.desktop.MainKt"
+val desktopMainClass = "com.mmsuo.onekey.desktop.MainKt"
 val nativeMessagingFlag = "--native-messaging"
-val packageNameValue = "IntranetPasswordAutofill"
+val packageNameValue = "1Key"
 val packageVersionValue = "0.1.0"
 
 tasks.register<JavaExec>("runNativeMessagingHost") {
@@ -308,8 +308,8 @@ val packageInstallDeb = tasks.register("packageInstallDeb") {
         work.deleteRecursively()
         work.mkdirs()
         execOps(listOf("dpkg-deb", "-R", debFile.absolutePath, work.absolutePath))
-        val installRoot = File(work, "opt/intranetpasswordautofill")
-        check(installRoot.isDirectory) { "Deb is missing /opt/intranetpasswordautofill" }
+        val installRoot = File(work, "opt/1key")
+        check(installRoot.isDirectory) { "Deb is missing /opt/1key" }
         copyInstallExtras(installRoot)
         File(installRoot, "INSTALL.txt").writeText(installPointerText(OperatingSystem.current()))
         File(installRoot, "bin/intranetpass-nmh").setExecutable(true, false)
@@ -388,9 +388,9 @@ fun unixPackagedHostTrampoline(launcherName: String): String = """
 
 fun installPointerText(os: OperatingSystem): String {
     val start = when {
-        os.isWindows -> "IntranetPasswordAutofill.exe"
-        os.isMacOsX -> "IntranetPasswordAutofill.app"
-        else -> "bin/IntranetPasswordAutofill"
+        os.isWindows -> "1Key.exe"
+        os.isMacOsX -> "1Key.app"
+        else -> "bin/1Key"
     }
     return """
         1Key — 安装包

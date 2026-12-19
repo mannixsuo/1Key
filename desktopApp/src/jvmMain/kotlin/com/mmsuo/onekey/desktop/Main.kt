@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop
+package com.mmsuo.onekey.desktop
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,14 +16,15 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
 import com.mmsuo.intranetpass.App
-import com.mmsuo.intranetpass.desktop.ipc.LoopbackBridge
-import com.mmsuo.intranetpass.desktop.ipc.NativeHostRegistrar
-import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingHost
-import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingLaunch
+import com.mmsuo.onekey.desktop.ipc.LoopbackBridge
+import com.mmsuo.onekey.desktop.ipc.NativeHostRegistrar
+import com.mmsuo.onekey.desktop.ipc.NativeMessagingHost
+import com.mmsuo.onekey.desktop.ipc.NativeMessagingLaunch
 import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.DesktopShellMode
 import com.mmsuo.intranetpass.ui.defaultVaultStore
 import com.mmsuo.intranetpass.vault.VaultSession
+import javax.swing.UIManager
 import kotlin.system.exitProcess
 
 private val CABIN_WINDOW_WIDTH = 440.dp
@@ -55,30 +56,10 @@ fun main(args: Array<String>) {
     if (WindowsAwtChineseFontConfig.isWindows()) {
         // Compose 启动前切系统 L&F，使 Swing 托盘菜单外观贴近 Windows 原生。
         runCatching {
-            javax.swing.UIManager.setLookAndFeel(
-                javax.swing.UIManager.getSystemLookAndFeelClassName(),
+            UIManager.setLookAndFeel(
+                UIManager.getSystemLookAndFeelClassName(),
             )
         }
-    }
-
-    if (args.contains("--register-native-host")) {
-        val result = NativeHostRegistrar.register()
-        if (result.ok) {
-            println(result.message)
-            result.hostPath?.let { println("host=$it") }
-            exitProcess(0)
-        }
-        System.err.println(result.message)
-        exitProcess(1)
-    }
-    if (args.contains("--unregister-native-host")) {
-        val result = NativeHostRegistrar.unregister()
-        if (result.ok) {
-            println(result.message)
-            exitProcess(0)
-        }
-        System.err.println(result.message)
-        exitProcess(1)
     }
 
     val session = VaultSession(defaultVaultStore())
@@ -123,10 +104,10 @@ fun main(args: Array<String>) {
     try {
         application {
             val windowIcon = remember {
-                BitmapPainter(useResource("intranetpass-icon.png", ::loadImageBitmap))
+                BitmapPainter(useResource("1key-icon.png", ::loadImageBitmap))
             }
             val trayIcon = remember {
-                BitmapPainter(useResource("intranetpass-tray.png", ::loadImageBitmap))
+                BitmapPainter(useResource("1key-tray.png", ::loadImageBitmap))
             }
             var windowVisible by remember { mutableStateOf(true) }
             var unlocked by remember { mutableStateOf(false) }

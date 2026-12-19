@@ -1,6 +1,6 @@
 {
   "protocolVersion": 1,
-  "hostName": "com.mmsuo.intranetpass",
+  "hostName": "com.mmsuo.1key",
   "transports": {
     "nativeMessaging": {
       "framing": "uint32 little-endian length + UTF-8 JSON",
@@ -10,7 +10,7 @@
       "bind": "127.0.0.1",
       "rpcPath": "/v1/rpc",
       "pairingFile": "bridge.json in the vault data directory",
-      "authHeader": "X-IntranetPass-Token or Authorization: Bearer <token>"
+      "authHeader": "X-1key-Token or Authorization: Bearer <token>"
     }
   },
   "rules": [

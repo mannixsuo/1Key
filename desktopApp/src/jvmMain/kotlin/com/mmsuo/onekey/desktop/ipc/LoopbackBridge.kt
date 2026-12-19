@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop.ipc
+package com.mmsuo.onekey.desktop.ipc
 
 import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ipc.LoopbackBridgeServer

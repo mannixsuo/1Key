@@ -1,4 +1,4 @@
-package com.mmsuo.intranetpass.desktop.ipc
+package com.mmsuo.onekey.desktop.ipc
 
 import com.mmsuo.intranetpass.ipc.BridgeProtocol
 import com.mmsuo.intranetpass.vault.JvmAppDirectories
@@ -13,35 +13,48 @@ import kotlin.io.path.name
 import kotlin.io.path.writeText
 
 /**
- * 当前用户 Native Messaging 注册 / Current-user Native Messaging registration.
+ * 把本桌面应用登记给当前用户的 Chrome / Edge / Firefox，
+ * 让浏览器扩展能拉起这个程序，和桌面应用通信。
  *
- * 浏览器 `path` 指向：
- * - **Windows**：桌面应用 `.exe` 本身（浏览器会附加 extension origin 作为 argv）；
- * - **Linux / macOS**：薄跳板（trampoline）再 `exec` 同一应用并带上 [--native-messaging]
- *   （Chromium 清单无法传 argv）。
+ * 扩展不能直接启动任意程序。系统里需要先放一份「宿主清单」JSON
+ * （Native Messaging manifest）。清单里有一个字段叫 `path`，值为某个
+ * 可执行文件的绝对路径。扩展请求通信时，浏览器读取这份清单，再启动
+ * `path` 写明的那个程序。本文件负责：找到该程序、写出清单、并告诉浏览器去哪里读清单。
  *
- * Gradle [prepareNativeHost] 仅开发用；自动注册也可在应用数据目录写出稳定的 JVM 跳板。
+ * `path` 最终要写成哪个文件：
+ * - **Windows**：桌面应用 `1Key.exe` 本身。浏览器启动它时，会在命令行后面自动加上
+ *   扩展地址（例如 `chrome-extension://...`）。应用看到这个参数，就知道这次是浏览器
+ *   在叫它，于是走后台通信、不打开窗口。
+ * - **Linux / macOS**：同目录的小脚本 `1key-nmh`。Chromium 的清单只能写一个文件路径，
+ *   写不了 `--native-messaging` 这类启动参数；所以先启动这个脚本，脚本再执行
+ *   `1Key --native-messaging`，用这个开关告诉应用进入浏览器通信模式。
+ *   这种「先启动一个小入口、再转去真正程序」的脚本叫跳板（trampoline）。
  *
- * Points browsers at the desktop app binary (Windows) or a trampoline that re-execs
- * it with [--native-messaging] (Unix). Dev wrappers via Gradle; auto-register may
- * also write a JVM trampoline under the app data dir.
+ * 开发时还没有打包出 `1Key.exe` / `1Key`：
+ * - Gradle 任务 `prepareNativeHost` 会在构建目录生成仅供本机开发用的跳板；
+ * - 若当前是用 JVM 直接跑（`:desktopApp:run` 或 IDE），自动注册也可能在应用数据目录
+ *   再写一份跳板，用当前 Java 和 classpath 启动同一入口。
+ *
+ * Registers this desktop app with the current user's browsers so extensions can launch it.
+ * Browser extensions cannot start arbitrary programs: they need a host manifest JSON whose
+ * `path` field is the absolute path of an executable. On Windows that executable is `1Key.exe`
+ * (the browser appends the extension URL on the command line). On Linux / macOS it is the
+ * `1key-nmh` helper script, which then starts `1Key --native-messaging`, because Chromium
+ * manifests cannot pass extra arguments. Dev wrappers: Gradle `prepareNativeHost`, or a JVM
+ * trampoline written under the app data dir when running from IDE / `:desktopApp:run`.
  */
 object NativeHostRegistrar {
     const val DEFAULT_CHROME_EXTENSION_ID = "gnknchkoacddibpoppnalfhlbnlbhaon"
-    const val DEFAULT_FIREFOX_EXTENSION_ID = "intranetpass@mmsuo"
-    const val APP_FILE_UNIX = "IntranetPasswordAutofill"
-    const val APP_FILE_WINDOWS = "IntranetPasswordAutofill.exe"
+    const val DEFAULT_FIREFOX_EXTENSION_ID = "1key@mmsuo"
+    const val APP_FILE_UNIX = "1Key"
+    const val APP_FILE_WINDOWS = "1Key.exe"
     /** Unix trampoline: `exec` of [APP_FILE_UNIX] with [NativeMessagingLaunch.FLAG]. */
-    const val HOST_TRAMPOLINE_UNIX = "intranetpass-nmh"
+    const val HOST_TRAMPOLINE_UNIX = "1key-nmh"
     /** Dev-only Windows wrapper under `desktopApp/build/native-host/` or app data. */
-    const val HOST_TRAMPOLINE_WINDOWS_DEV = "intranetpass-nmh.bat"
-    const val DESKTOP_MAIN_CLASS = "com.mmsuo.intranetpass.desktop.MainKt"
+    const val HOST_TRAMPOLINE_WINDOWS_DEV = "1key-nmh.bat"
+    const val DESKTOP_MAIN_CLASS = "com.mmsuo.onekey.desktop.MainKt"
     const val CLASSPATH_FILE = "classpath.txt"
-    @Deprecated("Use HOST_TRAMPOLINE_UNIX", ReplaceWith("HOST_TRAMPOLINE_UNIX"))
-    const val HOST_FILE_UNIX = HOST_TRAMPOLINE_UNIX
-    @Deprecated("Use HOST_TRAMPOLINE_WINDOWS_DEV", ReplaceWith("HOST_TRAMPOLINE_WINDOWS_DEV"))
-    const val HOST_FILE_WINDOWS = HOST_TRAMPOLINE_WINDOWS_DEV
-    const val NATIVE_HOST_ENV = "INTRANETPASS_NATIVE_HOST"
+    const val NATIVE_HOST_ENV = "1KEY_NATIVE_HOST"
 
     /** Shown when no packaged exe and no JVM trampoline can be created. */
     const val HOST_NOT_FOUND_MESSAGE =
@@ -201,9 +214,9 @@ object NativeHostRegistrar {
             val localAppData = env("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
             val programFiles = env("ProgramFiles")?.takeIf { it.isNotBlank() } ?: "C:\\Program Files"
             if (localAppData != null) {
-                candidates.add(Path.of(localAppData, "IntranetPasswordAutofill", APP_FILE_WINDOWS))
+                candidates.add(Path.of(localAppData, "1Key", APP_FILE_WINDOWS))
             }
-            candidates.add(Path.of(programFiles, "IntranetPasswordAutofill", APP_FILE_WINDOWS))
+            candidates.add(Path.of(programFiles, "1Key", APP_FILE_WINDOWS))
         } else {
             candidates.add(cwd.resolve("bin").resolve(HOST_TRAMPOLINE_UNIX))
             candidates.add(cwd.resolve("bin").resolve(APP_FILE_UNIX))
@@ -214,20 +227,20 @@ object NativeHostRegistrar {
             cwd.parent?.let { parent ->
                 candidates.add(parent.resolve("desktopApp/build/native-host").resolve(HOST_TRAMPOLINE_UNIX))
             }
-            candidates.add(Path.of("/opt/intranetpasswordautofill/bin", HOST_TRAMPOLINE_UNIX))
-            candidates.add(Path.of("/opt/intranetpasswordautofill/bin", APP_FILE_UNIX))
-            candidates.add(Path.of(userHome, ".local/share/IntranetPasswordAutofill/bin", HOST_TRAMPOLINE_UNIX))
-            candidates.add(Path.of(userHome, ".local/share/IntranetPasswordAutofill/bin", APP_FILE_UNIX))
+            candidates.add(Path.of("/opt/1key/bin", HOST_TRAMPOLINE_UNIX))
+            candidates.add(Path.of("/opt/1key/bin", APP_FILE_UNIX))
+            candidates.add(Path.of(userHome, ".local/share/1key/bin", HOST_TRAMPOLINE_UNIX))
+            candidates.add(Path.of(userHome, ".local/share/1key/bin", APP_FILE_UNIX))
             if (osName.lowercase().contains("mac")) {
                 candidates.add(
                     Path.of(
-                        "/Applications/IntranetPasswordAutofill.app/Contents/MacOS",
+                        "/Applications/1Key.app/Contents/MacOS",
                         HOST_TRAMPOLINE_UNIX,
                     ),
                 )
                 candidates.add(
                     Path.of(
-                        "/Applications/IntranetPasswordAutofill.app/Contents/MacOS",
+                        "/Applications/1Key.app/Contents/MacOS",
                         APP_FILE_UNIX,
                     ),
                 )

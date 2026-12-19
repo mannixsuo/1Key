@@ -1,6 +1,6 @@
-package com.mmsuo.intranetpass.desktop
+package com.mmsuo.onekey.desktop
 
-import com.mmsuo.intranetpass.desktop.ipc.NativeMessagingHost
+import com.mmsuo.onekey.desktop.ipc.NativeMessagingHost
 
 /**
  * Legacy Gradle entry (`runNativeMessagingHost`). Prefer the desktop [main]
