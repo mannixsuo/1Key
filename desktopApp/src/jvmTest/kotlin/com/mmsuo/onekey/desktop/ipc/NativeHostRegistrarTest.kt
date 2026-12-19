@@ -11,12 +11,13 @@ import kotlin.test.assertTrue
 
 class NativeHostRegistrarTest {
     @Test
-    fun windowsLocateHostPrefersPackagedDesktopExe() {
-        val root = Files.createTempDirectory("intranet-pass-nm-exe")
+    fun windowsLocateHostPrefersPackagedHelperBesideDesktopExe() {
+        val root = Files.createTempDirectory("1key-nm-exe")
         val exe = root.resolve(NativeHostRegistrar.APP_FILE_WINDOWS)
+        val helper = root.resolve(NativeHostRegistrar.HOST_FILE_WINDOWS)
         Files.writeString(exe, "stub")
-        // Legacy bat must not win over the desktop exe next to jpackage.app-path.
-        Files.writeString(root.resolve(NativeHostRegistrar.HOST_TRAMPOLINE_WINDOWS_DEV), "@echo off")
+        Files.writeString(helper, "stub")
+        Files.writeString(root.resolve(NativeHostRegistrar.HOST_DEV_WINDOWS), "@echo off")
 
         val found = NativeHostRegistrar.locateHost(
             osName = "Windows 11",
@@ -26,12 +27,12 @@ class NativeHostRegistrarTest {
             appPath = exe.toString(),
             processCommand = null,
         )
-        assertEquals(exe.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
+        assertEquals(helper.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
     }
 
     @Test
-    fun windowsLocateHostUsesProcessExeWhenJpackagePathMissing() {
-        val root = Files.createTempDirectory("intranet-pass-nm-process")
+    fun windowsLocateHostDoesNotReturnDesktopExe() {
+        val root = Files.createTempDirectory("1key-nm-no-helper")
         val exe = root.resolve(NativeHostRegistrar.APP_FILE_WINDOWS)
         Files.writeString(exe, "stub")
 
@@ -40,17 +41,17 @@ class NativeHostRegistrarTest {
             env = { null },
             userHome = root.resolve("home").toString(),
             userDir = root.resolve("cwd").toString(),
-            appPath = null,
+            appPath = exe.toString(),
             processCommand = exe,
         )
-        assertEquals(exe.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
+        assertNull(found)
     }
 
     @Test
-    fun windowsLocateHostFindsExeBesideRuntimeJava() {
-        val root = Files.createTempDirectory("intranet-pass-nm-jlink")
-        val exe = root.resolve(NativeHostRegistrar.APP_FILE_WINDOWS)
-        Files.writeString(exe, "stub")
+    fun windowsLocateHostFindsHelperBesideRuntimeJava() {
+        val root = Files.createTempDirectory("1key-nm-jlink")
+        val helper = root.resolve(NativeHostRegistrar.HOST_FILE_WINDOWS)
+        Files.writeString(helper, "stub")
         val java = root.resolve("runtime").resolve("bin").resolve("java.exe")
         Files.createDirectories(java.parent)
         Files.writeString(java, "stub")
@@ -63,12 +64,12 @@ class NativeHostRegistrarTest {
             appPath = null,
             processCommand = java,
         )
-        assertEquals(exe.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
+        assertEquals(helper.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
     }
 
     @Test
-    fun windowsRegisterWritesJvmTrampolineWhenNoExe() {
-        val root = Files.createTempDirectory("intranet-pass-nm-jvm")
+    fun windowsRegisterWritesJvmLauncherWhenNoHelper() {
+        val root = Files.createTempDirectory("1key-nm-jvm")
         val home = root.resolve("home")
         val javaHome = root.resolve("jdk")
         val javaBin = javaHome.resolve("bin").resolve("java.exe")
@@ -95,20 +96,27 @@ class NativeHostRegistrarTest {
         )
 
         assertTrue(result.ok, result.message)
-        val bat = appData.resolve("IntranetPasswordAutofill")
+        val bat = appData.resolve("1Key")
             .resolve("native-messaging")
-            .resolve(NativeHostRegistrar.HOST_TRAMPOLINE_WINDOWS_DEV)
+            .resolve(NativeHostRegistrar.HOST_DEV_WINDOWS)
         assertTrue(Files.isRegularFile(bat))
         assertEquals(bat.toAbsolutePath().normalize().toString(), result.hostPath)
         val batText = Files.readString(bat)
-        assertTrue(batText.contains(NativeHostRegistrar.DESKTOP_MAIN_CLASS))
-        assertTrue(batText.contains(NativeMessagingLaunch.FLAG))
+        val argsText = Files.readString(
+            appData.resolve("1Key")
+                .resolve("native-messaging")
+                .resolve(NativeHostRegistrar.HOST_DEV_WINDOWS_ARGS),
+        )
         assertTrue(batText.contains("java.exe"))
+        assertTrue(batText.contains(NativeHostRegistrar.HOST_DEV_WINDOWS_ARGS))
+        assertFalse(batText.contains("set /p"))
+        assertTrue(argsText.contains(NativeHostRegistrar.BROWSER_SUPPORT_MAIN_CLASS))
+        assertFalse(batText.contains("--native-messaging"))
     }
 
     @Test
     fun registerFailsWithClearMessageWhenHostImpossible() {
-        val root = Files.createTempDirectory("intranet-pass-nm-miss")
+        val root = Files.createTempDirectory("1key-nm-miss")
         val result = NativeHostRegistrar.register(
             osName = "Windows 11",
             env = { null },
@@ -126,14 +134,14 @@ class NativeHostRegistrarTest {
     }
 
     @Test
-    fun linuxLocateHostPrefersTrampolineBesideApp() {
-        val root = Files.createTempDirectory("intranet-pass-nm-unix")
+    fun linuxLocateHostPrefersHelperBesideApp() {
+        val root = Files.createTempDirectory("1key-nm-unix")
         val bin = root.resolve("bin")
         Files.createDirectories(bin)
         val app = bin.resolve(NativeHostRegistrar.APP_FILE_UNIX)
-        val trampoline = bin.resolve(NativeHostRegistrar.HOST_TRAMPOLINE_UNIX)
+        val helper = bin.resolve(NativeHostRegistrar.HOST_FILE_UNIX)
         Files.writeString(app, "#!/bin/sh\n")
-        Files.writeString(trampoline, "#!/bin/sh\nexec \"\$DIR/IntranetPasswordAutofill\" --native-messaging\n")
+        Files.writeString(helper, "#!/bin/sh\n")
 
         val found = NativeHostRegistrar.locateHost(
             osName = "Linux",
@@ -143,25 +151,24 @@ class NativeHostRegistrarTest {
             appPath = app.toString(),
             processCommand = null,
         )
-        assertEquals(trampoline.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
+        assertEquals(helper.toAbsolutePath().normalize(), found?.toAbsolutePath()?.normalize())
     }
 
     @Test
     fun chromeManifestPointsAtGivenHostPath() {
-        val host = Path.of("C:", "Apps", "IntranetPasswordAutofill.exe")
+        val host = Path.of("C:", "Apps", "1Key-BrowserSupport.exe")
         val json = NativeHostRegistrar.chromeManifestJson(host, "abc123", "Windows 11")
         assertTrue(json.contains("\"path\":"))
-        assertTrue(json.contains("IntranetPasswordAutofill.exe"))
+        assertTrue(json.contains("1Key-BrowserSupport.exe"))
         assertTrue(json.contains("chrome-extension://abc123/"))
-        assertFalse(json.contains("intranetpass-nmh.bat"))
+        assertFalse(json.contains("1Key.exe"))
     }
 
     @Test
     fun windowsStatusUsesRegistryNotManifestFileAlone() {
-        val home = Files.createTempDirectory("intranet-pass-nm-home")
-        val dataDir = home.resolve("AppData").resolve("Roaming").resolve("IntranetPasswordAutofill")
+        val home = Files.createTempDirectory("1key-nm-home")
+        val dataDir = home.resolve("AppData").resolve("Roaming").resolve("1Key")
         Files.createDirectories(dataDir.resolve("native-messaging"))
-        // Manifest on disk alone must not count as registered on Windows.
         Files.writeString(
             dataDir.resolve("native-messaging").resolve("${BridgeProtocol.HOST_NAME}.chrome.json"),
             "{}",
@@ -182,7 +189,7 @@ class NativeHostRegistrarTest {
             runCommand = { command ->
                 if (command.getOrNull(0) == "reg" && command.getOrNull(1) == "query") {
                     queried += command[2]
-                    1 // not found
+                    1
                 } else {
                     1
                 }
@@ -195,7 +202,7 @@ class NativeHostRegistrarTest {
 
     @Test
     fun windowsStatusRegisteredWhenAnyHkcuKeyExists() {
-        val home = Files.createTempDirectory("intranet-pass-nm-home-ok")
+        val home = Files.createTempDirectory("1key-nm-home-ok")
         val status = NativeHostRegistrar.status(
             osName = "Windows 10",
             env = { null },

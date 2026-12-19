@@ -2,7 +2,7 @@
 # Remove user-level Native Messaging manifests written by register-native-host.sh.
 set -euo pipefail
 
-HOST_NAME="com.mmsuo.intranetpass"
+HOST_NAME="com.mmsuo.1key"
 
 remove_manifest() {
   local file="$1"

@@ -9,7 +9,7 @@
  * Chromium / Firefox 共用同一逻辑（两边源文件保持同步）。
  */
 const ext = globalThis.browser ?? globalThis.chrome;
-const HOST_NAME = "com.mmsuo.intranetpass";
+const HOST_NAME = "com.mmsuo.1key";
 const PAIRING_STORAGE_KEY = "intranetpassLoopbackPairing";
 
 const HOST_NOT_FOUND_MSG =

@@ -64,25 +64,24 @@ compose.desktop {
 }
 
 val nativeHostDir = layout.buildDirectory.dir("native-host")
-val desktopMainClass = "com.mmsuo.onekey.desktop.MainKt"
-val nativeMessagingFlag = "--native-messaging"
+val browserSupportMainClass = "com.mmsuo.onekey.desktop.OneKeyBrowserSupport"
+val browserSupportName = "1Key-BrowserSupport"
 val packageNameValue = "1Key"
 val packageVersionValue = "0.1.0"
 
 tasks.register<JavaExec>("runNativeMessagingHost") {
     group = "application"
-    description = "Run the desktop app in Native Messaging stdio mode (same MainKt entry)."
+    description = "Run the Native Messaging helper (OneKeyBrowserSupport) on stdin/stdout."
     dependsOn("compileKotlinJvm", ":shared:jvmJar")
     classpath = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles +
         files(kotlin.jvm().compilations.getByName("main").output.classesDirs)
-    mainClass.set(desktopMainClass)
-    args(nativeMessagingFlag)
+    mainClass.set(browserSupportMainClass)
     standardInput = System.`in`
 }
 
 tasks.register("prepareNativeHost") {
     group = "distribution"
-    description = "Write Gradle-dev trampolines that launch MainKt with --native-messaging."
+    description = "Write Gradle-dev launchers that start OneKeyBrowserSupport."
     dependsOn("compileKotlinJvm", ":shared:jvmJar")
     inputs.files(kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles)
     inputs.files(kotlin.jvm().compilations.getByName("main").output.classesDirs)
@@ -94,8 +93,9 @@ tasks.register("prepareNativeHost") {
         val classpath = (compilation.runtimeDependencyFiles + compilation.output.classesDirs)
             .joinToString(File.pathSeparator) { it.absolutePath }
         File(outDir, "classpath.txt").writeText(classpath)
+        File(outDir, "$browserSupportName.args").writeText(windowsJavaArgFile(classpath, browserSupportMainClass))
 
-        val unixWrapper = File(outDir, "intranetpass-nmh")
+        val unixWrapper = File(outDir, browserSupportName)
         unixWrapper.writeText(
             """
             #!/usr/bin/env bash
@@ -106,13 +106,12 @@ tasks.register("prepareNativeHost") {
             else
               JAVA_BIN="java"
             fi
-            # Same desktop MainKt entry; flag skips UI and speaks Native Messaging on stdio.
-            exec "${'$'}JAVA_BIN" -cp "$(cat "${'$'}DIR/classpath.txt")" $desktopMainClass $nativeMessagingFlag
+            exec "${'$'}JAVA_BIN" -cp "$(cat "${'$'}DIR/classpath.txt")" $browserSupportMainClass
             """.trimIndent() + "\n",
         )
         unixWrapper.setExecutable(true)
 
-        File(outDir, "intranetpass-nmh.bat").writeText(
+        File(outDir, "$browserSupportName.bat").writeText(
             """
             @echo off
             setlocal
@@ -122,8 +121,7 @@ tasks.register("prepareNativeHost") {
             ) else (
               set JAVA_BIN=java
             )
-            set /p CP=<"%DIR%classpath.txt"
-            "%JAVA_BIN%" -cp "%CP%" $desktopMainClass $nativeMessagingFlag
+            "%JAVA_BIN%" @"%DIR%$browserSupportName.args"
             """.trimIndent() + "\r\n",
         )
     }
@@ -312,7 +310,7 @@ val packageInstallDeb = tasks.register("packageInstallDeb") {
         check(installRoot.isDirectory) { "Deb is missing /opt/1key" }
         copyInstallExtras(installRoot)
         File(installRoot, "INSTALL.txt").writeText(installPointerText(OperatingSystem.current()))
-        File(installRoot, "bin/intranetpass-nmh").setExecutable(true, false)
+        File(installRoot, "bin/$browserSupportName").setExecutable(true, false)
         File(installRoot, "register-native-host.sh").setExecutable(true, false)
         File(installRoot, "unregister-native-host.sh").setExecutable(true, false)
         File(installRoot, "lib/install/register-native-host.sh").setExecutable(true, false)
@@ -324,7 +322,7 @@ val packageInstallDeb = tasks.register("packageInstallDeb") {
 
 tasks.register("packageInstallBundle") {
     group = "distribution"
-    description = "Build the current OS installer plus a portable zip (desktop app + NM trampoline + extensions)."
+    description = "Build the current OS installer plus a portable zip (desktop app + NM helper + extensions)."
     dependsOn("packageDistributionForCurrentOS", "packageInstallZip")
     if (OperatingSystem.current().isLinux) {
         dependsOn(packageInstallDeb)
@@ -348,25 +346,32 @@ fun copyInstallExtras(targetRoot: File) {
 fun injectLinuxNativeHost(image: File) {
     val launcher = File(image, "bin/$packageNameValue")
     check(launcher.isFile) { "Linux launcher is missing: ${launcher.absolutePath}" }
-    // Chromium cannot pass argv in the NM manifest; trampoline re-execs the same app.
-    val host = File(image, "bin/intranetpass-nmh")
-    host.writeText(unixPackagedHostTrampoline(launcherName = packageNameValue))
-    host.setExecutable(true, false)
-    // Drop legacy separate-mainclass cfg from older builds if present.
+    injectBrowserSupportLauncher(
+        launcher = launcher,
+        helper = File(image, "bin/$browserSupportName"),
+        cfgSearchRoot = image,
+    )
+    File(image, "bin/intranetpass-nmh").delete()
     File(image, "lib/app/intranetpass-nmh.cfg").delete()
 }
 
 fun injectWindowsNativeHost(image: File) {
-    // Windows: register IntranetPasswordAutofill.exe directly (browser passes origin).
-    // Remove legacy dedicated host bat from older images so users are not confused.
+    val launcher = File(image, "$packageNameValue.exe")
+    check(launcher.isFile) { "Windows launcher is missing: ${launcher.absolutePath}" }
+    injectBrowserSupportLauncher(
+        launcher = launcher,
+        helper = File(image, "$browserSupportName.exe"),
+        cfgSearchRoot = image,
+    )
     File(image, "intranetpass-nmh.bat").delete()
+    File(image, "1key-nmh.bat").delete()
     val readme = File(image, "NATIVE-MESSAGING.txt")
     readme.writeText(
         """
-        Native Messaging uses the same desktop app:
-          $packageNameValue.exe
-        Browsers launch it briefly with the extension origin; the process relays to the
-        already-running UI over loopback and exits. You only need to start the desktop app.
+        Native Messaging host:
+          $browserSupportName.exe
+        Start only the desktop app ($packageNameValue.exe). Browsers briefly launch the
+        helper, which relays to the already-running UI over loopback and exits.
         """.trimIndent() + "\r\n",
     )
 }
@@ -374,17 +379,45 @@ fun injectWindowsNativeHost(image: File) {
 fun injectMacOsNativeHost(appBundle: File) {
     val macosDir = File(appBundle, "Contents/MacOS")
     macosDir.mkdirs()
-    val host = File(macosDir, "intranetpass-nmh")
-    host.writeText(unixPackagedHostTrampoline(launcherName = packageNameValue))
-    host.setExecutable(true, false)
+    val launcher = File(macosDir, packageNameValue)
+    check(launcher.isFile) { "macOS launcher is missing: ${launcher.absolutePath}" }
+    injectBrowserSupportLauncher(
+        launcher = launcher,
+        helper = File(macosDir, browserSupportName),
+        cfgSearchRoot = appBundle,
+    )
+    File(macosDir, "intranetpass-nmh").delete()
 }
 
-fun unixPackagedHostTrampoline(launcherName: String): String = """
-    #!/usr/bin/env bash
-    set -euo pipefail
-    DIR="$(cd "$(dirname "${'$'}{BASH_SOURCE[0]}")" && pwd)"
-    exec "${'$'}DIR/$launcherName" $nativeMessagingFlag "${'$'}@"
-""".trimIndent() + "\n"
+fun injectBrowserSupportLauncher(launcher: File, helper: File, cfgSearchRoot: File) {
+    launcher.copyTo(helper, overwrite = true)
+    helper.setExecutable(true, false)
+    val sourceCfg = findLauncherCfg(cfgSearchRoot, launcher.nameWithoutExtension)
+    val helperCfg = File(sourceCfg.parentFile, "${helper.nameWithoutExtension}.cfg")
+    helperCfg.writeText(rewriteMainClass(sourceCfg.readText(), browserSupportMainClass))
+}
+
+fun findLauncherCfg(root: File, launcherBaseName: String): File {
+    val candidates = listOf(
+        File(root, "app/$launcherBaseName.cfg"),
+        File(root, "lib/app/$launcherBaseName.cfg"),
+        File(root, "Contents/app/$launcherBaseName.cfg"),
+        File(root, "Contents/Java/$launcherBaseName.cfg"),
+    )
+    return candidates.firstOrNull { it.isFile }
+        ?: error("Launcher cfg is missing for $launcherBaseName under ${root.absolutePath}")
+}
+
+fun windowsJavaArgFile(classPath: String, mainClass: String): String {
+    val escaped = classPath.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "-cp\r\n\"$escaped\"\r\n$mainClass\r\n"
+}
+
+fun rewriteMainClass(cfg: String, mainClass: String): String {
+    val pattern = Regex("(?m)^app\\.mainclass=.*$")
+    check(pattern.containsMatchIn(cfg)) { "Launcher cfg does not declare app.mainclass" }
+    return pattern.replace(cfg, "app.mainclass=$mainClass")
+}
 
 fun installPointerText(os: OperatingSystem): String {
     val start = when {
@@ -396,9 +429,8 @@ fun installPointerText(os: OperatingSystem): String {
         1Key — 安装包
 
         1. 只启动桌面应用：$start
-           每次启动会自动把 Native Messaging 注册到同一桌面程序（Windows 为 .exe；
-           Linux / macOS 为指向该程序的 --native-messaging 短跳板）。
-           不必再单独启动任何宿主进程。
+           每次启动会自动把 Native Messaging 注册到独立宿主 $browserSupportName。
+           浏览器会短暂拉起该宿主；不必手动启动它。
         2. 加载扩展：Chrome / Edge 加载 extensions/chromium；Firefox 临时加载 extensions/firefox/manifest.json。
         3. 完整步骤见 docs/install.md。
     """.trimIndent() + "\n"

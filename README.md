@@ -80,10 +80,10 @@ Windows 使用 `gradlew.bat :desktopApp:packageInstallBundle`。产物在 `deskt
 
 - 凭据按规范化后的精确 host 匹配当前页。`portal.intranet.local` 不会匹配 `app.portal.intranet.local`。通配符无效。
 - 桌面应用启动后在 `127.0.0.1` 打开回环 RPC，并把端口与配对令牌写入 `bridge.json`。
-- 浏览器通过 Native Messaging 宿主 `com.mmsuo.intranetpass` 查询解锁状态，并按当前 host 取回匹配的用户名和密码。
+- 浏览器通过 Native Messaging 宿主 `com.mmsuo.1key` 查询解锁状态，并按当前 host 取回匹配的用户名和密码。
 - 保险库锁定时，凭据查询返回 `LOCKED`，响应中不含密码。桥接不访问外网。
 
-Native Messaging 与桌面应用共用同一入口：Windows 清单指向 `IntranetPasswordAutofill.exe`；Linux / macOS 指向短跳板再 `exec` 同一程序 `--native-messaging`。每次启动桌面应用会自动注册。备用：
+Native Messaging 使用独立宿主：Windows 清单指向 `1Key-BrowserSupport.exe`；Linux / macOS 指向 `1Key-BrowserSupport`。每次启动桌面应用会自动注册。备用：
 
 - 完整设置 → **浏览器** 页手动注册
 - 安装目录脚本或 `--register-native-host`
@@ -104,16 +104,16 @@ Native Messaging 与桌面应用共用同一入口：Windows 清单指向 `Intra
 
 在 Edge 中加载：打开 `edge://extensions`，启用开发人员模式，选择 **加载解压缩的扩展**，指向 `extensions/chromium`。完整安装与填充步骤见 [`docs/install.md`](docs/install.md)。
 
-默认扩展 ID 未改：Chrome / Edge `gnknchkoacddibpoppnalfhlbnlbhaon`，Firefox `intranetpass@mmsuo`。
+默认扩展 ID：Chrome / Edge `gnknchkoacddibpoppnalfhlbnlbhaon`，Firefox `1key@mmsuo`。
 
-`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走同一桌面入口：background 用 `connectNative` 长连接，并在首次 `getStatus` 后优先走本机回环 HTTP（pairing 由状态响应下发，不读 `bridge.json`）。未注册或桌面未运行时无法取凭据。
+`extension-stub/` 仍只用于确认 Native Messaging 能 ping 通。正式填充扩展走独立宿主 `1Key-BrowserSupport`：background 用 `connectNative` 长连接，并在首次 `getStatus` 后优先走本机回环 HTTP（pairing 由状态响应下发，不读 `bridge.json`）。未注册或桌面未运行时无法取凭据。
 
 ## 模块与包结构
 
 | 路径 | 用途 |
 | --- | --- |
 | `shared/` | 共享 KMP 模块：领域模型、加密、保险库、IPC 协议与 Compose UI |
-| `desktopApp/` | 桌面入口（含 `--native-messaging` / 浏览器 origin 模式）、窗口、打包配置 |
+| `desktopApp/` | 桌面入口、独立 Native Messaging 宿主 `OneKeyBrowserSupport`、窗口、打包配置 |
 | `shared/.../vault` | 保险库会话、落盘存储与凭据模型 |
 | `shared/.../crypto` | Argon2id + AES-GCM |
 | `shared/.../whitelist` | host 规范化（精确匹配，无通配） |

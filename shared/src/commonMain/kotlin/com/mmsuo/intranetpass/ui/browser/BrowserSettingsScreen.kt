@@ -42,10 +42,10 @@ fun BrowserSettingsScreen(
     ) {
         Text("浏览器", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
-        Text("扩展通过 Native Messaging（com.mmsuo.intranetpass）查询本机保险库。宿主就是本桌面应用，无需再启动第二个进程。请先在状态舱解锁，再在浏览器中加载扩展。")
+        Text("扩展通过 Native Messaging 查询本机保险库。浏览器会短暂拉起独立宿主 1Key-BrowserSupport，由它转到已运行的桌面应用。请先在状态舱解锁，再在浏览器中加载扩展。")
         Spacer(Modifier.height(8.dp))
         Text(
-            "每次启动会自动为当前用户注册；Windows 清单指向本程序，Linux / macOS 指向同目录短跳板（再 exec 本程序 --native-messaging）。失败时可在此手动重试。",
+            "每次启动会自动为当前用户注册；清单指向同目录的 1Key-BrowserSupport。失败时可在此手动重试。",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(16.dp))
@@ -99,7 +99,7 @@ fun BrowserSettingsScreen(
         Spacer(Modifier.height(24.dp))
         Text("加载扩展", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        Text("安装包内的 extensions/chromium 用于 Chrome 与 Edge；extensions/firefox 用于 Firefox。默认扩展 ID：Chrome / Edge 为 gnknchkoacddibpoppnalfhlbnlbhaon，Firefox 为 intranetpass@mmsuo。若浏览器显示了不同 ID，设置 CHROME_EXTENSION_ID 后重新注册。")
+        Text("安装包内的 extensions/chromium 用于 Chrome 与 Edge；extensions/firefox 用于 Firefox。默认扩展 ID：Chrome / Edge 为 gnknchkoacddibpoppnalfhlbnlbhaon，Firefox 为 1key@mmsuo。若浏览器显示了不同 ID，设置 CHROME_EXTENSION_ID 后重新注册。")
         Spacer(Modifier.height(8.dp))
         Text("完整安装与填充步骤见安装包中的 docs/install.md，或仓库 docs/install.md。")
     }

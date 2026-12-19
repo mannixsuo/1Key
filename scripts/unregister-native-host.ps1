@@ -1,6 +1,6 @@
 # Remove current-user Native Messaging registry keys written by register-native-host.ps1.
 $ErrorActionPreference = "Stop"
-$HostName = "com.mmsuo.intranetpass"
+$HostName = "com.mmsuo.1key"
 
 function Remove-NativeHostKey([string]$KeyPath) {
     if (Test-Path $KeyPath) {

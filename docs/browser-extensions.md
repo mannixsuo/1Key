@@ -2,7 +2,7 @@
 
 扩展是薄客户端：在登录框旁显示小图标，或通过工具栏弹出页，在用户点击后才向本机桌面应用查询解锁状态与当前 host 的凭据，然后只填充用户名和密码框。页面加载时不会自动填入密钥。
 
-宿主名、请求字段和错误码仍以 [`ipc-bridge.md`](ipc-bridge.md) 与 [`../ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json) 为准。扩展 background 经 Native Messaging 宿主 `com.mmsuo.intranetpass` 做首次握手后，优先走本机回环 HTTP（避免每次填充冷启 JVM），不把密码发到外网。
+宿主名、请求字段和错误码仍以 [`ipc-bridge.md`](ipc-bridge.md) 与 [`../ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json) 为准。扩展 background 经 Native Messaging 宿主 `com.mmsuo.1key` 做首次握手后，优先走本机回环 HTTP（避免每次填充冷启 JVM），不把密码发到外网。
 
 ## 目录
 
@@ -12,16 +12,16 @@
 | `extensions/firefox/` | Firefox 临时加载 / 附加组件 |
 | `extension-stub/` | 仅 ping 宿主，不含填充 |
 
-未打包 ID 与上一阶段 stub 相同，默认注册脚本不用改：
+未打包 ID 与 stub 相同：
 
 - Chrome / Edge：`gnknchkoacddibpoppnalfhlbnlbhaon`（来自 Chromium 清单里的 `key`）
-- Firefox：`intranetpass@mmsuo`
+- Firefox：`1key@mmsuo`
 
 若 Edge 或 Chrome 显示了不同 ID，设置 `CHROME_EXTENSION_ID` 后重新运行注册脚本。
 
 ## 先启动桌面应用（自动注册）
 
-桌面应用必须处于运行且已解锁状态。Native Messaging 与桌面应用是同一入口：启动应用即会自动为当前用户注册；失败时可用 **扩展** 页或 `--register-native-host`（见 [`install.md`](install.md)）。不必单独启动任何宿主进程。
+桌面应用必须处于运行且已解锁状态。启动应用即会自动为当前用户注册独立宿主 `1Key-BrowserSupport`；失败时可用 **浏览器** 页或 `--register-native-host`（见 [`install.md`](install.md)）。不必手动启动该宿主。
 
 从源码开发时：
 
@@ -72,7 +72,7 @@ gradlew.bat :desktopApp:run
 1. 打开 `about:debugging#/runtime/this-firefox`。
 2. 点击 **临时载入附加组件**。
 3. 选择 `extensions/firefox/manifest.json`。
-4. 确认附加组件 ID 为 `intranetpass@mmsuo`。
+4. 确认附加组件 ID 为 `1key@mmsuo`。
 5. 在登录页点击字段旁图标或工具栏图标。
 
 临时加载在 Firefox 重启后会消失，需要重新载入。
@@ -81,7 +81,7 @@ gradlew.bat :desktopApp:run
 
 1. 在 `about:debugging#/runtime/this-firefox` 找到该附加组件，点 **重新加载**。
 2. **刷新** 已打开的登录页。
-3. 若宿主仍不可用，重启 Firefox 并确认桌面应用已注册 `intranetpass@mmsuo`。
+3. 若宿主仍不可用，重启 Firefox 并确认桌面应用已注册 `1key@mmsuo`。
 
 ## 框旁图标与工具栏
 

@@ -18,8 +18,6 @@ import androidx.compose.ui.window.rememberWindowState
 import com.mmsuo.intranetpass.App
 import com.mmsuo.onekey.desktop.ipc.LoopbackBridge
 import com.mmsuo.onekey.desktop.ipc.NativeHostRegistrar
-import com.mmsuo.onekey.desktop.ipc.NativeMessagingHost
-import com.mmsuo.onekey.desktop.ipc.NativeMessagingLaunch
 import com.mmsuo.intranetpass.ipc.BridgeStatus
 import com.mmsuo.intranetpass.ui.DesktopShellMode
 import com.mmsuo.intranetpass.ui.defaultVaultStore
@@ -35,21 +33,15 @@ private val SETTINGS_WINDOW_HEIGHT = 740.dp
 /**
  * 桌面入口 / Desktop entry.
  *
- * 同一二进制三种模式（互斥）：
- * 1. Native Messaging stdio — 浏览器短暂拉起，不启 UI，stdout 专供 NM 帧；
- * 2. `--register-native-host` / `--unregister-native-host` — CLI 注册后立即退出；
- * 3. 正常 UI — 持有 [VaultSession]、启动回环桥、幂等自动注册 NM 宿主，并可隐藏到托盘。
+ * 两种模式（互斥）：
+ * 1. `--register-native-host` / `--unregister-native-host` — CLI 注册后立即退出；
+ * 2. 正常 UI — 持有 [VaultSession]、启动回环桥、幂等自动注册 NM 宿主，并可隐藏到托盘。
  *
- * Same binary, three mutually exclusive modes: browser NM host, CLI register/unregister, or UI.
+ * 浏览器通过独立宿主 [OneKeyBrowserSupport] / `1Key-BrowserSupport` 通信，不走本入口。
+ *
+ * Desktop UI entry. Browser Native Messaging uses the separate [OneKeyBrowserSupport] host.
  */
 fun main(args: Array<String>) {
-    // 浏览器宿主模式：禁止 AWT/Compose，避免污染 stdout 上的 NM 长度前缀帧。
-    // Browser host mode: no AWT/Compose — stdout is reserved for NM frames.
-    if (NativeMessagingLaunch.isNativeMessagingMode(args)) {
-        NativeMessagingHost.runStdio()
-        return
-    }
-
     // Best-effort AWT fontconfig patch（部分 AWT 路径/提示框）。Windows 托盘菜单走 Swing
     // JPopupMenu —— Compose Tray 的 AWT PopupMenu 对中文仍会显示 □。
     WindowsAwtChineseFontConfig.install()

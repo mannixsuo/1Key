@@ -1,6 +1,6 @@
 # 安装与日常使用
 
-本文说明如何安装桌面应用、加载 Chrome / Edge / Firefox 扩展，以及在已保存凭据的站点上点击图标填充用户名和密码。Native Messaging 与桌面应用是**同一程序**：你只需启动桌面应用，不必再开第二个宿主进程。开发者从源码运行时步骤相同，只是应用来自 Gradle。
+本文说明如何安装桌面应用、加载 Chrome / Edge / Firefox 扩展，以及在已保存凭据的站点上点击图标填充用户名和密码。你只需启动桌面应用；浏览器会短暂拉起独立宿主 `1Key-BrowserSupport`，不必手动开它。开发者从源码运行时步骤相同，只是应用来自 Gradle。
 
 协议细节见 [`ipc-bridge.md`](ipc-bridge.md)。扩展行为见 [`browser-extensions.md`](browser-extensions.md)。
 
@@ -11,10 +11,10 @@
 - 安装包，或本仓库源码。安装包自带 Java 运行时，最终用户不必单独安装 JDK。
 - 构建安装包需要 JDK 17 或更高（本仓库使用 JVM 17）以及 JDK 自带的 `jpackage`。Linux 打 `.deb` 还需要 `fakeroot`。
 
-默认扩展 ID 未改：
+默认扩展 ID：
 
 - Chrome / Edge：`gnknchkoacddibpoppnalfhlbnlbhaon`
-- Firefox：`intranetpass@mmsuo`
+- Firefox：`1key@mmsuo`
 
 ## 构建安装包
 
@@ -36,8 +36,8 @@
 
 压缩包和应用目录里已经包含：
 
-- `bin/IntranetPasswordAutofill`：桌面应用（也是 Native Messaging 入口）
-- `bin/intranetpass-nmh`：短跳板，仅供浏览器调用，内部 `exec` 同一桌面程序并带上 `--native-messaging`（Chromium 清单无法传 argv）
+- `bin/1Key`：桌面应用
+- `bin/1Key-BrowserSupport`：Native Messaging 宿主，仅供浏览器调用，把请求转到已运行的桌面应用
 - `register-native-host.sh` / `unregister-native-host.sh`（备用）
 - `extensions/chromium`、`extensions/firefox`
 - `docs/install.md`
@@ -58,7 +58,7 @@ gradlew.bat :desktopApp:packageInstallBundle
 | 免安装压缩包 | `desktopApp\build\compose\binaries\main\zip\intranet-password-autofill-0.1.0-windows-<arch>.zip` |
 | 已展开的应用目录 | `desktopApp\build\compose\binaries\main\app\IntranetPasswordAutofill\` |
 
-Windows 应用目录包含 `IntranetPasswordAutofill.exe`（浏览器直接把它登记为 Native Messaging 宿主）、注册脚本和扩展目录。不再附带独立的 `intranetpass-nmh.bat`。MSI 默认按当前用户安装，并允许选择安装目录。
+Windows 应用目录包含 `1Key.exe`、`1Key-BrowserSupport.exe`（浏览器登记的 Native Messaging 宿主）、注册脚本和扩展目录。MSI 默认按当前用户安装，并允许选择安装目录。
 
 生成 MSI 需要本机已安装 WiX Toolset。若只有压缩包，解压后即可使用。
 
@@ -70,7 +70,7 @@ Windows 应用目录包含 `IntranetPasswordAutofill.exe`（浏览器直接把�
 ./gradlew :desktopApp:packageInstallBundle
 ```
 
-会得到 DMG 和 zip。清单指向 `IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh`（短跳板，再 exec 同一应用的 `--native-messaging`）。
+会得到 DMG 和 zip。清单指向 `1Key.app/Contents/MacOS/1Key-BrowserSupport`。
 
 也可以只生成当前系统的 Compose 分发：
 
@@ -80,7 +80,7 @@ Windows 应用目录包含 `IntranetPasswordAutofill.exe`（浏览器直接把�
 ./gradlew :desktopApp:packageInstallZip
 ```
 
-`packageDistributionForCurrentOS` 与 `createDistributable` 会在应用镜像中写入 Native Messaging 跳板（如需要）和扩展目录。
+`packageDistributionForCurrentOS` 与 `createDistributable` 会在应用镜像中写入 Native Messaging 宿主和扩展目录。
 
 ## 安装桌面应用
 
@@ -126,16 +126,16 @@ sudo dpkg -i desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill
 
 桌面应用需要保持运行。关闭主窗口会隐藏到系统托盘（Windows 为右下角通知区域），进程继续运行；托盘菜单可重新打开窗口或真正退出。若当前桌面环境不支持托盘，关闭窗口仍会退出进程。浏览器扩展通过本机宿主询问已解锁的保险库；从托盘选择退出后，扩展无法取到凭据。
 
-## Native Messaging（与桌面应用同一入口）
+## Native Messaging（独立宿主）
 
 浏览器不会读取 Gradle 类路径。注册后清单里的 `path` 指向：
 
 | 系统 | 路径 |
 | --- | --- |
-| Windows | `IntranetPasswordAutofill.exe`（浏览器启动时会附带扩展 origin；应用识别后进入 stdio 桥接模式） |
-| Linux / macOS | `intranetpass-nmh` 短跳板 → `exec` 同一桌面程序 + `--native-messaging` |
+| Windows | `1Key-BrowserSupport.exe` |
+| Linux / macOS | `1Key-BrowserSupport` |
 
-浏览器连扩展时只会**短暂**拉起上述入口，把请求转到已在托盘运行的桌面实例，然后退出。你日常只需开桌面应用。
+浏览器连扩展时只会**短暂**拉起上述宿主，把请求转到已在托盘运行的桌面实例，然后退出。你日常只需开桌面应用。
 
 **桌面应用每次成功启动时，会自动为当前用户完成注册**（幂等：已注册也会安静写回清单 / 注册表）。失败时窗口会提示；可用下面的备用方式补注册。均为当前用户，不需要管理员：
 
@@ -145,7 +145,7 @@ sudo dpkg -i desktopApp/build/compose/binaries/main/deb/intranetpasswordautofill
 Linux：
 
 ```bash
-/opt/intranetpasswordautofill/bin/IntranetPasswordAutofill --register-native-host
+/opt/1key/bin/1Key --register-native-host
 # 或
 ./register-native-host.sh
 ```
@@ -153,7 +153,7 @@ Linux：
 Windows：
 
 ```bat
-IntranetPasswordAutofill.exe --register-native-host
+1Key.exe --register-native-host
 # 或
 powershell -ExecutionPolicy Bypass -File .\register-native-host.ps1
 ```
@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File .\unregister-native-host.ps1
 --unregister-native-host
 ```
 
-从源码开发时，执行 `./gradlew :desktopApp:prepareNativeHost` 生成指向 `MainKt --native-messaging` 的开发跳板，再运行 `scripts/register-native-host.sh`（或 `.ps1`）。该跳板不能当作安装包分发。
+从源码开发时，执行 `./gradlew :desktopApp:prepareNativeHost` 生成指向 `OneKeyBrowserSupport` 的开发启动脚本，再运行 `scripts/register-native-host.sh`（或 `.ps1`）。该脚本不能当作安装包分发。
 
 ## 加载扩展
 
@@ -198,7 +198,7 @@ powershell -ExecutionPolicy Bypass -File .\unregister-native-host.ps1
 1. 打开 `about:debugging#/runtime/this-firefox`。
 2. 点击 **临时载入附加组件**。
 3. 选择 `extensions/firefox/manifest.json`。
-4. 确认附加组件 ID 为 `intranetpass@mmsuo`。
+4. 确认附加组件 ID 为 `1key@mmsuo`。
 
 临时加载在 Firefox 重启后会消失，需要重新载入。
 
@@ -230,10 +230,10 @@ powershell -ExecutionPolicy Bypass -File .\unregister-native-host.ps1
 
 **扩展提示找不到宿主。** 先确认桌面应用已成功启动过一次（启动会自动注册），必要时在 **扩展** 页手动注册，然后**重新加载扩展**或重启浏览器。用自定义 `--user-data-dir` 启动 Chrome / Edge 时，还要把宿主清单放到该配置目录的 `NativeMessagingHosts` 中。
 
-**扩展提示桌面应用未运行。** 只启动桌面应用并解锁即可；确认数据目录中有 `bridge.json`。不要去找或手动运行旧的 `intranetpass-nmh.bat`。
+**扩展提示桌面应用未运行。** 只启动桌面应用并解锁即可；确认数据目录中有 `bridge.json`。不要手动运行 `1Key-BrowserSupport`。
 
-**挪动了安装目录。** 再启动一次桌面应用即可自动重新注册，让清单指向新的桌面程序路径。
+**挪动了安装目录。** 再启动一次桌面应用即可自动重新注册，让清单指向新的 `1Key-BrowserSupport` 路径。
 
 **Linux 无法弹出窗口。** 需要图形界面。服务器或无头环境只能编译，不能使用桌面窗口。
 
-**合并本改动后。** 启动一次桌面应用（自动重注册），在浏览器中重新加载扩展；之后只需运行桌面应用。
+**更新安装包后。** 启动一次桌面应用（自动重注册），在浏览器中重新加载扩展；之后只需运行桌面应用。

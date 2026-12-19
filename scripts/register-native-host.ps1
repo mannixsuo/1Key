@@ -1,29 +1,30 @@
 # Register Native Messaging for the current Windows user.
-# Points browsers at IntranetPasswordAutofill.exe (same desktop app).
+# Points browsers at 1Key-BrowserSupport.exe (separate helper; desktop UI stays 1Key.exe).
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
-#   $env:NATIVE_HOST_PATH = "C:\path\to\IntranetPasswordAutofill.exe"
+#   $env:NATIVE_HOST_PATH = "C:\path\to\1Key-BrowserSupport.exe"
+#   $env:1KEY_NATIVE_HOST = "C:\path\to\1Key-BrowserSupport.exe"
 #   $env:CHROME_EXTENSION_ID = "<id>"; .\scripts\register-native-host.ps1
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = $PSScriptRoot
-$HostName = "com.mmsuo.intranetpass"
+$HostName = "com.mmsuo.1key"
 $ChromeExtensionId = if ($env:CHROME_EXTENSION_ID) { $env:CHROME_EXTENSION_ID } else { "gnknchkoacddibpoppnalfhlbnlbhaon" }
-$FirefoxExtensionId = if ($env:FIREFOX_EXTENSION_ID) { $env:FIREFOX_EXTENSION_ID } else { "intranetpass@mmsuo" }
+$FirefoxExtensionId = if ($env:FIREFOX_EXTENSION_ID) { $env:FIREFOX_EXTENSION_ID } else { "1key@mmsuo" }
 
 function Resolve-NativeHost {
     if ($env:NATIVE_HOST_PATH) { return $env:NATIVE_HOST_PATH }
+    if ($env:1KEY_NATIVE_HOST) { return $env:1KEY_NATIVE_HOST }
     if ($env:INTRANETPASS_NATIVE_HOST) { return $env:INTRANETPASS_NATIVE_HOST }
 
     $candidates = @(
-        (Join-Path $ScriptDir "IntranetPasswordAutofill.exe"),
-        (Join-Path $ScriptDir "bin\IntranetPasswordAutofill.exe"),
-        (Join-Path $ScriptDir "..\IntranetPasswordAutofill.exe"),
-        (Join-Path $ScriptDir "..\..\IntranetPasswordAutofill.exe"),
-        (Join-Path $env:LOCALAPPDATA "IntranetPasswordAutofill\IntranetPasswordAutofill.exe"),
-        (Join-Path ${env:ProgramFiles} "IntranetPasswordAutofill\IntranetPasswordAutofill.exe"),
-        # Gradle development trampoline (launches MainKt --native-messaging)
-        (Join-Path $ScriptDir "..\desktopApp\build\native-host\intranetpass-nmh.bat")
+        (Join-Path $ScriptDir "1Key-BrowserSupport.exe"),
+        (Join-Path $ScriptDir "bin\1Key-BrowserSupport.exe"),
+        (Join-Path $ScriptDir "..\1Key-BrowserSupport.exe"),
+        (Join-Path $ScriptDir "..\..\1Key-BrowserSupport.exe"),
+        (Join-Path $env:LOCALAPPDATA "1Key\1Key-BrowserSupport.exe"),
+        (Join-Path ${env:ProgramFiles} "1Key\1Key-BrowserSupport.exe"),
+        (Join-Path $ScriptDir "..\desktopApp\build\native-host\1Key-BrowserSupport.bat")
     )
     foreach ($candidate in $candidates) {
         if ($candidate -and (Test-Path $candidate)) {
@@ -35,12 +36,12 @@ function Resolve-NativeHost {
 
 $HostPath = Resolve-NativeHost
 if (-not $HostPath -or -not (Test-Path $HostPath)) {
-    Write-Error "Desktop app executable is missing. Packaged install: run this script from the app directory, or set NATIVE_HOST_PATH to IntranetPasswordAutofill.exe. Development: gradlew.bat :desktopApp:prepareNativeHost"
+    Write-Error "Native Messaging helper is missing. Packaged install: run this script from the app directory, or set NATIVE_HOST_PATH / 1KEY_NATIVE_HOST to 1Key-BrowserSupport.exe. Development: gradlew.bat :desktopApp:prepareNativeHost"
 }
 
 $HostPath = (Resolve-Path $HostPath).Path
 $AppData = if ($env:APPDATA) { $env:APPDATA } else { $HOME }
-$ManifestDir = Join-Path $AppData "IntranetPasswordAutofill\native-messaging"
+$ManifestDir = Join-Path $AppData "1Key\native-messaging"
 New-Item -ItemType Directory -Force -Path $ManifestDir | Out-Null
 
 $ChromeManifest = Join-Path $ManifestDir "$HostName.chrome.json"
@@ -84,5 +85,5 @@ Set-NativeHostKey "HKCU:\Software\Mozilla\NativeMessagingHosts\$HostName" $Firef
 
 Write-Host ""
 Write-Host "Registered $HostName for Chrome/Edge extension $ChromeExtensionId and Firefox $FirefoxExtensionId"
-Write-Host "Desktop app host: $HostPath"
-Write-Host "Start only the desktop app (tray). Browsers briefly re-launch the same exe for Native Messaging."
+Write-Host "Native Messaging helper: $HostPath"
+Write-Host "Start only the desktop app (tray). Browsers briefly launch 1Key-BrowserSupport."

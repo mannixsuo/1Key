@@ -2,12 +2,12 @@
 
 桌面应用保管保险库。浏览器扩展通过 Native Messaging 或本机回环 HTTP 查询解锁状态和凭据。完整字段见 [`ipc/native-messaging-protocol.json`](../ipc/native-messaging-protocol.json)。
 
-宿主名称：`com.mmsuo.intranetpass`
+宿主名称：`com.mmsuo.1key`
 
 ## 传输
 
 1. **Native Messaging（首次握手 / 回退）**  
-   浏览器拉起**同一桌面应用**入口：Windows 为 `IntranetPasswordAutofill.exe`（识别扩展 origin 后进入 stdio 模式）；Linux / macOS 为 `intranetpass-nmh` 短跳板，再 `exec` 桌面程序 `--native-messaging`。开发环境是 `desktopApp/build/native-host/intranetpass-nmh`（同样调用 `MainKt --native-messaging`）。帧格式：4 字节小端长度 + UTF-8 JSON。该进程把请求转到已在运行的桌面回环接口。扩展 background 使用 `connectNative` **长连接**复用同一宿主进程；`ping` / `getStatus` 成功响应会附带 `loopbackHost` / `loopbackPort` / `loopbackToken` / `loopbackRpcPath`，供后续热路径使用。
+   浏览器拉起独立宿主：Windows 为 `1Key-BrowserSupport.exe`；Linux / macOS 为 `1Key-BrowserSupport`。入口类是 `OneKeyBrowserSupport`。开发环境是 `desktopApp/build/native-host/1Key-BrowserSupport`（Windows 为 `.bat`），同样调用 `OneKeyBrowserSupport`。帧格式：4 字节小端长度 + UTF-8 JSON。该进程把请求转到已在运行的桌面回环接口。扩展 background 使用 `connectNative` **长连接**复用同一宿主进程；`ping` / `getStatus` 成功响应会附带 `loopbackHost` / `loopbackPort` / `loopbackToken` / `loopbackRpcPath`，供后续热路径使用。
 
 2. **Loopback（扩展热路径，优先）**  
    桌面应用启动后监听 `127.0.0.1:<临时端口>`，路径 `POST /v1/rpc`。扩展在拿到 pairing 后直接 `fetch` 回环，避免每次填充冷启动 JVM。配对信息同时写在数据目录的 `bridge.json`（供 NM 子进程转发）：
@@ -43,9 +43,9 @@
 
 ## 注册 Native Messaging 宿主
 
-桌面应用每次启动会自动把当前用户清单指向**桌面应用本身**（Windows）或同目录短跳板（Linux / macOS）；应用内 **扩展** 页、安装目录脚本和 `--register-native-host` 可作为备用。完整步骤见 [`install.md`](install.md)。
+桌面应用每次启动会自动把当前用户清单指向同目录的 `1Key-BrowserSupport`；应用内 **浏览器** 页、安装目录脚本和 `--register-native-host` 可作为备用。完整步骤见 [`install.md`](install.md)。
 
-开发环境先生成 Gradle 跳板（调用同一 `MainKt` + `--native-messaging`）：
+开发环境先生成 Gradle 启动脚本（调用 `OneKeyBrowserSupport`）：
 
 ```bash
 ./gradlew :desktopApp:prepareNativeHost
@@ -64,12 +64,12 @@ gradlew.bat :desktopApp:prepareNativeHost
 powershell -ExecutionPolicy Bypass -File .\scripts\register-native-host.ps1
 ```
 
-脚本会依次查找 `NATIVE_HOST_PATH` / `INTRANETPASS_NATIVE_HOST`、安装目录中的桌面程序（或 Unix 跳板）、以及开发用的 `desktopApp/build/native-host`。清单写在应用数据目录的 `native-messaging/` 下。
+脚本会依次查找 `NATIVE_HOST_PATH` / `1KEY_NATIVE_HOST`、安装目录中的 `1Key-BrowserSupport`、以及开发用的 `desktopApp/build/native-host`。清单写在应用数据目录的 `native-messaging/` 下。
 
 默认允许的扩展 ID：
 
 - Chrome / Edge 未打包扩展：`gnknchkoacddibpoppnalfhlbnlbhaon`（来自 `extensions/chromium/manifest.json` 的 `key`，与 `extension-stub/` 相同）
-- Firefox：`intranetpass@mmsuo`
+- Firefox：`1key@mmsuo`
 
 若浏览器显示了不同 ID，设置 `CHROME_EXTENSION_ID` / `FIREFOX_EXTENSION_ID` 再重新注册。
 
@@ -77,7 +77,7 @@ Chrome / Edge 查找位置：
 
 | 系统 | 位置 |
 | --- | --- |
-| Windows | `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.mmsuo.intranetpass` 与 `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.mmsuo.intranetpass`，默认值为清单路径 |
+| Windows | `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.mmsuo.1key` 与 `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.mmsuo.1key`，默认值为清单路径 |
 | macOS | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`、`.../Microsoft Edge/NativeMessagingHosts/` |
 | Linux | `~/.config/google-chrome/NativeMessagingHosts/`、`~/.config/microsoft-edge/NativeMessagingHosts/`、`~/.config/chromium/NativeMessagingHosts/` |
 
@@ -85,11 +85,11 @@ Firefox：
 
 | 系统 | 位置 |
 | --- | --- |
-| Windows | `HKCU\Software\Mozilla\NativeMessagingHosts\com.mmsuo.intranetpass` |
+| Windows | `HKCU\Software\Mozilla\NativeMessagingHosts\com.mmsuo.1key` |
 | macOS | `~/Library/Application Support/Mozilla/NativeMessagingHosts/` |
 | Linux | `~/.mozilla/native-messaging-hosts/` |
 
-清单里的 `path` 必须是绝对路径，指向桌面程序（Windows）或 `--native-messaging` 短跳板（Linux / macOS）。
+清单里的 `path` 必须是绝对路径，指向 `1Key-BrowserSupport`（Windows 为 `1Key-BrowserSupport.exe`）。
 
 ## 扩展
 

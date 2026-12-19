@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # Register Native Messaging for the current user on Linux or macOS.
-# Points browsers at a thin trampoline that re-execs the desktop app with
-# --native-messaging (Chromium cannot pass argv in the NM manifest).
+# Points browsers at the separate 1Key-BrowserSupport helper.
 # Usage:
 #   ./scripts/register-native-host.sh
-#   NATIVE_HOST_PATH=/path/to/intranetpass-nmh ./scripts/register-native-host.sh
-#   CHROME_EXTENSION_ID=<id> FIREFOX_EXTENSION_ID=intranetpass@mmsuo ./scripts/register-native-host.sh
+#   NATIVE_HOST_PATH=/path/to/1Key-BrowserSupport ./scripts/register-native-host.sh
+#   CHROME_EXTENSION_ID=<id> FIREFOX_EXTENSION_ID=1key@mmsuo ./scripts/register-native-host.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOST_NAME="com.mmsuo.intranetpass"
+HOST_NAME="com.mmsuo.1key"
 CHROME_EXTENSION_ID="${CHROME_EXTENSION_ID:-gnknchkoacddibpoppnalfhlbnlbhaon}"
-FIREFOX_EXTENSION_ID="${FIREFOX_EXTENSION_ID:-intranetpass@mmsuo}"
+FIREFOX_EXTENSION_ID="${FIREFOX_EXTENSION_ID:-1key@mmsuo}"
 
 resolve_host() {
   if [[ -n "${NATIVE_HOST_PATH:-}" ]]; then
     echo "$NATIVE_HOST_PATH"
+    return
+  fi
+  local onekey_host
+  onekey_host="$(printenv 1KEY_NATIVE_HOST || true)"
+  if [[ -n "$onekey_host" ]]; then
+    echo "$onekey_host"
     return
   fi
   if [[ -n "${INTRANETPASS_NATIVE_HOST:-}" ]]; then
@@ -24,17 +29,14 @@ resolve_host() {
   fi
 
   local candidates=(
-    "$SCRIPT_DIR/bin/intranetpass-nmh"
-    "$SCRIPT_DIR/intranetpass-nmh"
-    "$SCRIPT_DIR/IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh"
-    "$SCRIPT_DIR/../bin/intranetpass-nmh"
-    "$SCRIPT_DIR/../../bin/intranetpass-nmh"
-    "$SCRIPT_DIR/../desktopApp/build/native-host/intranetpass-nmh"
-    "/opt/intranetpasswordautofill/bin/intranetpass-nmh"
-    "/Applications/IntranetPasswordAutofill.app/Contents/MacOS/intranetpass-nmh"
-    # Fall back to the desktop binary itself (needs --native-messaging trampoline for browsers).
-    "$SCRIPT_DIR/bin/IntranetPasswordAutofill"
-    "/opt/intranetpasswordautofill/bin/IntranetPasswordAutofill"
+    "$SCRIPT_DIR/bin/1Key-BrowserSupport"
+    "$SCRIPT_DIR/1Key-BrowserSupport"
+    "$SCRIPT_DIR/1Key.app/Contents/MacOS/1Key-BrowserSupport"
+    "$SCRIPT_DIR/../bin/1Key-BrowserSupport"
+    "$SCRIPT_DIR/../../bin/1Key-BrowserSupport"
+    "$SCRIPT_DIR/../desktopApp/build/native-host/1Key-BrowserSupport"
+    "/opt/1key/bin/1Key-BrowserSupport"
+    "/Applications/1Key.app/Contents/MacOS/1Key-BrowserSupport"
   )
   local candidate
   for candidate in "${candidates[@]}"; do
@@ -48,7 +50,7 @@ resolve_host() {
 
 HOST_PATH="$(resolve_host || true)"
 if [[ -z "${HOST_PATH}" || ! -e "$HOST_PATH" ]]; then
-  echo "Desktop app / Native Messaging trampoline is missing." >&2
+  echo "Native Messaging helper 1Key-BrowserSupport is missing." >&2
   echo "Packaged install: run this script from the app directory, or set NATIVE_HOST_PATH." >&2
   echo "Development: ./gradlew :desktopApp:prepareNativeHost" >&2
   exit 1
@@ -59,10 +61,10 @@ if [[ -w "$HOST_PATH" ]]; then
 fi
 
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-MANIFEST_DIR="$DATA_HOME/intranet-password-autofill/native-messaging"
+MANIFEST_DIR="$DATA_HOME/1key/native-messaging"
 uname_s="$(uname -s)"
 if [[ "$uname_s" == "Darwin" ]]; then
-  MANIFEST_DIR="$HOME/Library/Application Support/IntranetPasswordAutofill/native-messaging"
+  MANIFEST_DIR="$HOME/Library/Application Support/1Key/native-messaging"
 fi
 mkdir -p "$MANIFEST_DIR"
 
@@ -125,4 +127,4 @@ fi
 echo
 echo "Registered $HOST_NAME for Chrome extension $CHROME_EXTENSION_ID and Firefox $FIREFOX_EXTENSION_ID"
 echo "Host path: $HOST_PATH"
-echo "Start only the desktop app. The trampoline briefly re-execs it with --native-messaging."
+echo "Start only the desktop app. Browsers briefly launch 1Key-BrowserSupport."
