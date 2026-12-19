@@ -178,6 +178,9 @@ val assembleInstallImage = tasks.register("assembleInstallImage") {
  * OpenJDK Windows fontconfig lacks `sequence.allfonts.UTF-8.zh*`, so AWT tray menus show
  * Chinese as □. After jlink, write `lib/fontconfig.properties` with those sequences
  * (same approach as Cryptomator). Runtime code also patches at launch for `run` / IDE.
+ *
+ * Keys mirror OpenJDK’s existing `UTF-8.{hi,ja,ko}` entries; values list component fonts
+ * so AWT can fall through to Microsoft YaHei / SimSun-style CJK fonts on Chinese Windows.
  */
 val windowsTrayChineseFontSequences = mapOf(
     "sequence.allfonts.UTF-8.zh" to
@@ -188,8 +191,16 @@ val windowsTrayChineseFontSequences = mapOf(
         "alphabetic,chinese-ms950,chinese-hkscs,dingbats,symbol,chinese-ms950-extb",
 )
 
+/**
+ * Materialize `lib/fontconfig.properties` inside a jlink runtime image by merging
+ * `fontconfig.properties.src` with [windowsTrayChineseFontSequences].
+ *
+ * @param runtimeRoot Compose/jlink runtime root (`…/compose/tmp/{main,release}/runtime`)
+ * @param requireSrc when true (packaging), missing `.src` fails the build; when false, no-op
+ */
 fun patchWindowsRuntimeFontConfig(runtimeRoot: File, requireSrc: Boolean) {
     val libDir = File(runtimeRoot, "lib")
+    // jlink ships the template as `.src`; AWT reads `fontconfig.properties` (no suffix).
     val src = File(libDir, "fontconfig.properties.src")
     if (!src.isFile) {
         check(!requireSrc) {
@@ -200,6 +211,7 @@ fun patchWindowsRuntimeFontConfig(runtimeRoot: File, requireSrc: Boolean) {
     val props = Properties()
     src.inputStream().use { props.load(it) }
     val target = File(libDir, "fontconfig.properties")
+    // Prefer an existing properties file if present (idempotent re-runs / prior patches).
     if (target.isFile) {
         target.inputStream().use { props.load(it) }
     }
@@ -215,9 +227,17 @@ fun patchWindowsRuntimeFontConfig(runtimeRoot: File, requireSrc: Boolean) {
     logger.lifecycle("Wrote ${target.absolutePath} with UTF-8.zh font sequences")
 }
 
+/**
+ * Main (debug) packaging: patch the jlink runtime *after* `createRuntimeImage` and *before*
+ * Compose copies it into the app image (`createDistributableImpl`).
+ *
+ * Declares [outputs] so Gradle’s dependency validation can see that
+ * `…/lib/fontconfig.properties` is produced here — consumers must `dependsOn` this task.
+ */
 val patchWindowsTrayFontConfig = tasks.register("patchWindowsTrayFontConfig") {
     group = "distribution"
     description = "Add UTF-8.zh fontconfig sequences so Windows AWT tray menus can show Chinese."
+    // Non-Windows builders never produce a Windows jlink image with fontconfig.properties.src.
     onlyIf { OperatingSystem.current().isWindows }
     dependsOn("createRuntimeImage")
     val runtimeDir = layout.buildDirectory.dir("compose/tmp/main/runtime")
@@ -226,6 +246,7 @@ val patchWindowsTrayFontConfig = tasks.register("patchWindowsTrayFontConfig") {
     doLast { patchWindowsRuntimeFontConfig(runtimeDir.get().asFile, requireSrc = true) }
 }
 
+/** Same as [patchWindowsTrayFontConfig] for the release jlink runtime (`createReleaseRuntimeImage`). */
 val patchWindowsTrayFontConfigRelease = tasks.register("patchWindowsTrayFontConfigRelease") {
     group = "distribution"
     description = "Add UTF-8.zh fontconfig sequences to the release Windows runtime."
@@ -238,9 +259,30 @@ val patchWindowsTrayFontConfigRelease = tasks.register("patchWindowsTrayFontConf
 }
 
 afterEvaluate {
-    // createDistributableImpl packages the jlink runtime (incl. lib/fontconfig.properties).
-    // Umbrella-only dependsOn on createDistributable is not enough — Gradle fails with
-    // "uses output of patchWindowsTrayFontConfig without declaring dependency".
+    /*
+     * Windows packaging task graph (Compose Desktop):
+     *
+     *   createRuntimeImage
+     *         ↓
+     *   patchWindowsTrayFontConfig   ← writes lib/fontconfig.properties (declared output)
+     *         ↓
+     *   createDistributableImpl      ← jpackage / image assembly; *reads* that properties file
+     *         ↓
+     *   createDistributable          ← umbrella lifecycle task
+     *         ↓
+     *   assembleInstallImage → packageMsi / packageDistributionForCurrentOS / packageInstallZip
+     *         ↓
+     *   packageInstallBundle
+     *
+     * Bug: wiring only `createDistributable.dependsOn(patch…)` left `createDistributableImpl`
+     * as a sibling that still consumed the patch output. Gradle then fails with:
+     *   Task ':desktopApp:createDistributableImpl' uses output of
+     *   ':desktopApp:patchWindowsTrayFontConfig' without declaring dependency.
+     *
+     * Fix: put the edge on the *Impl* task (the real consumer). `dependsOn` declares the
+     * producer→consumer relationship for validation; `mustRunAfter` reinforces ordering when
+     * both tasks are already in the graph via other paths.
+     */
     tasks.named("createDistributableImpl") {
         dependsOn(patchWindowsTrayFontConfig)
         mustRunAfter(patchWindowsTrayFontConfig)
@@ -249,15 +291,22 @@ afterEvaluate {
         dependsOn(patchWindowsTrayFontConfigRelease)
         mustRunAfter(patchWindowsTrayFontConfigRelease)
     }
-    // packageInstallBundle → packageDistributionForCurrentOS / packageInstallZip →
-    // createDistributable; keep the umbrella ordered too.
+
+    // Umbrella tasks: keep dependsOn so anything that only names createDistributable still
+    // pulls the patch into the graph (e.g. assembleInstallImage → createDistributable).
     tasks.named("createDistributable") {
         dependsOn(patchWindowsTrayFontConfig)
+        // After the app image exists, inject NM host / extensions / install docs.
         finalizedBy(assembleInstallImage)
     }
     tasks.named("createReleaseDistributable") {
         dependsOn(patchWindowsTrayFontConfigRelease)
     }
+
+    // Installer / run entry points used by packageInstallBundle and local smoke runs.
+    // dependsOn(assembleInstallImage) ensures extras are present; mustRunAfter(patch) is a
+    // belt-and-suspenders ordering guard if packaging tasks join the graph without going
+    // through createDistributableImpl’s dependsOn (should not happen, but cheap to keep).
     listOf(
         "packageDeb",
         "packageMsi",
