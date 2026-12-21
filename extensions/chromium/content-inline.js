@@ -577,26 +577,8 @@
         display: "flex",
         flexWrap: "wrap",
         gap: "6px",
-        padding: "0 8px 8px",
+        padding: "0",
       });
-
-      function addAction(label, handler, danger) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = label;
-        styleActionButton(btn, danger);
-        btn.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          handler();
-        });
-        actions.append(btn);
-      }
-
-      addAction("复制账号", () => copyCredentialField(panel, credential, "username"));
-      addAction("复制密码", () => copyCredentialField(panel, credential, "password"));
-      addAction("编辑", () => showForm(panel, "edit", credential, defaultHost));
-      addAction("删除", () => deleteCredential(panel, credential, pair, defaultHost), true);
 
       item.append(button, actions);
       list.append(item);
