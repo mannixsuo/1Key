@@ -67,7 +67,7 @@ val nativeHostDir = layout.buildDirectory.dir("native-host")
 val browserSupportMainClass = "com.mmsuo.onekey.desktop.OneKeyBrowserSupport"
 val browserSupportName = "1Key-BrowserSupport"
 val packageNameValue = "1Key"
-val packageVersionValue = "0.1.0"
+val packageVersionValue = "0.1.1"
 
 tasks.register<JavaExec>("runNativeMessagingHost") {
     group = "application"
