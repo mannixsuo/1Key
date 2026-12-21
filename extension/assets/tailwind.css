@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+/*
+ * 行内面板在 Shadow DOM 里，rem 仍跟随页面根字号（内网系统常把它改成 10px），
+ * 所以字号、间距、圆角一律用 px。
+ */
+@theme {
+  --spacing: 4px;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 15px;
+
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --font-sans: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+
+  --color-ink: #1b2430;
+  --color-muted: #4b5870;
+  --color-line: #c5d0e2;
+  --color-line-soft: #d7deea;
+  --color-surface: #f6f8fb;
+  --color-hover: #f0f5fb;
+  --color-brand: #0d9488;
+  --color-brand-dark: #0f766e;
+  --color-danger: #8a1f1f;
+  --color-danger-line: #e3b4b4;
+  --color-danger-bg: #fff5f5;
+  --color-ok: #1d5a34;
+  --color-ok-line: #b7d7c4;
+  --color-ok-bg: #f3fbf6;
+}

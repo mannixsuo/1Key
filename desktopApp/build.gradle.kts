@@ -127,13 +127,49 @@ tasks.register("prepareNativeHost") {
     }
 }
 
+val extensionDir = rootProject.layout.projectDirectory.dir("extension")
+val chromiumExtensionOutput = extensionDir.dir(".output/chrome-mv3")
+val firefoxExtensionOutput = extensionDir.dir(".output/firefox-mv3")
+
+/** Windows 上 pnpm 是 .cmd 脚本，需经 cmd 启动。 */
+fun pnpmCommand(vararg args: String): List<String> =
+    if (OperatingSystem.current().isWindows) listOf("cmd", "/c", "pnpm", *args) else listOf("pnpm", *args)
+
+val installExtensionDependencies = tasks.register<Exec>("installExtensionDependencies") {
+    group = "distribution"
+    description = "Install the browser extension's pnpm dependencies (requires Node 22+ and pnpm)."
+    workingDir(extensionDir)
+    commandLine(pnpmCommand("install", "--frozen-lockfile"))
+    inputs.files(extensionDir.file("package.json"), extensionDir.file("pnpm-lock.yaml"))
+    outputs.dir(extensionDir.dir("node_modules"))
+}
+
+val buildBrowserExtensions = tasks.register<Exec>("buildBrowserExtensions") {
+    group = "distribution"
+    description = "Build the Chromium and Firefox extensions with WXT."
+    dependsOn(installExtensionDependencies)
+    workingDir(extensionDir)
+    commandLine(pnpmCommand("run", "build"))
+    inputs.dir(extensionDir.dir("entrypoints"))
+    inputs.dir(extensionDir.dir("lib"))
+    inputs.dir(extensionDir.dir("public"))
+    inputs.files(
+        extensionDir.file("package.json"),
+        extensionDir.file("pnpm-lock.yaml"),
+        extensionDir.file("wxt.config.ts"),
+        extensionDir.file("tsconfig.json"),
+    )
+    outputs.dir(chromiumExtensionOutput)
+    outputs.dir(firefoxExtensionOutput)
+}
+
 val assembleInstallImage = tasks.register("assembleInstallImage") {
     group = "distribution"
     description = "Add the packaged Native Messaging host, extensions, and install scripts to the Compose app image."
     dependsOn("createDistributable")
     val appRoot = layout.buildDirectory.dir("compose/binaries/main/app")
     inputs.dir(appRoot)
-    inputs.dir(rootProject.layout.projectDirectory.dir("extensions"))
+    inputs.files(buildBrowserExtensions)
     inputs.files(
         rootProject.file("scripts/register-native-host.sh"),
         rootProject.file("scripts/register-native-host.ps1"),
@@ -380,8 +416,8 @@ tasks.register("packageInstallBundle") {
 
 fun copyInstallExtras(targetRoot: File) {
     targetRoot.mkdirs()
-    copyDir(rootProject.file("extensions/chromium"), File(targetRoot, "extensions/chromium"))
-    copyDir(rootProject.file("extensions/firefox"), File(targetRoot, "extensions/firefox"))
+    copyDir(chromiumExtensionOutput.asFile, File(targetRoot, "extensions/chromium"))
+    copyDir(firefoxExtensionOutput.asFile, File(targetRoot, "extensions/firefox"))
     copyFile(rootProject.file("scripts/register-native-host.sh"), File(targetRoot, "register-native-host.sh"), executable = true)
     copyFile(rootProject.file("scripts/unregister-native-host.sh"), File(targetRoot, "unregister-native-host.sh"), executable = true)
     copyFile(rootProject.file("scripts/register-native-host.ps1"), File(targetRoot, "register-native-host.ps1"))
