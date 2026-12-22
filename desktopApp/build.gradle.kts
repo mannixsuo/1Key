@@ -14,6 +14,9 @@ kotlin {
     jvm()
 
     sourceSets {
+        commonMain.dependencies {
+            implementation(libs.compose.components.resources)
+        }
         jvmMain.dependencies {
             implementation(libs.compose.desktop)
             implementation(libs.compose.ui)

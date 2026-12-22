@@ -119,7 +119,10 @@ export function mapNativeError(rawMessage: string | null | undefined): string {
   return text;
 }
 
-/** 与桌面 HostMatcher 对齐：仅 http(s)，取小写 hostname（去 IPv6 方括号）。 */
+/**
+ * 与桌面 HostMatcher 对齐：仅 http(s)，小写主机名；非默认端口保留。
+ * `URL.port` 在默认端口（http 80 / https 443）时为空。IPv6 带端口时写成 `[addr]:port`。
+ */
 export function normalizePageHost(url: string): string | null {
   let parsed: URL;
   try {
@@ -129,5 +132,7 @@ export function normalizePageHost(url: string): string | null {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   const host = (parsed.hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
-  return host || null;
+  if (!host) return null;
+  if (!parsed.port) return host;
+  return host.includes(":") ? `[${host}]:${parsed.port}` : `${host}:${parsed.port}`;
 }

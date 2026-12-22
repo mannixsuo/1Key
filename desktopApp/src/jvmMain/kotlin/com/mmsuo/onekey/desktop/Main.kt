@@ -4,10 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.res.loadImageBitmap
-import androidx.compose.ui.res.useResource
 import androidx.compose.runtime.LaunchedEffect
+import _1key.desktopapp.generated.resources.Res
+import _1key.desktopapp.generated.resources._1key_icon
+import _1key.desktopapp.generated.resources._1key_tray
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
@@ -95,12 +96,8 @@ fun main(args: Array<String>) {
     )
     try {
         application {
-            val windowIcon = remember {
-                BitmapPainter(useResource("1key-icon.png", ::loadImageBitmap))
-            }
-            val trayIcon = remember {
-                BitmapPainter(useResource("1key-tray.png", ::loadImageBitmap))
-            }
+            val windowIcon = painterResource(Res.drawable._1key_icon)
+            val trayIcon = painterResource(Res.drawable._1key_tray)
             var windowVisible by remember { mutableStateOf(true) }
             var unlocked by remember { mutableStateOf(false) }
             var hostStatus by remember { mutableStateOf(initialHost) }

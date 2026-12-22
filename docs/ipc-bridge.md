@@ -31,7 +31,7 @@
 {"type":"deleteCredential","requestId":"7","id":"cred-1"}
 ```
 
-`host` 可以是 `location.host` 或完整 URL。规范化后与凭据站点做精确匹配，端口会被去掉（与桌面 `HostMatcher.normalize` 一致）。`*.example.local` 这类通配符无效。子域不会命中父域凭据。
+`host` 可以是 `location.host` 或完整 URL。规范化后与凭据站点做精确匹配。非默认端口会保留，http 的 80 与 https 的 443 省略（与桌面 `HostMatcher.normalize` 一致）。因此同一主机的不同端口视为不同站点。`*.example.local` 这类通配符无效。子域不会命中父域凭据。
 
 ## 响应要点
 

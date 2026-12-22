@@ -7,18 +7,25 @@ package com.mmsuo.intranetpass.whitelist
 object HostMatcher {
     /**
      * 规范化浏览器 location.host 或用户输入的站点。
-     * 去端口、小写后精确匹配；拒绝通配符与非法 host。支持粘贴完整 http(s) URL。
+     * 小写后精确匹配；非默认端口保留（http 的 80、https 的 443 省略），无协议时保留显式端口。
+     * 拒绝通配符与非法 host。支持粘贴完整 http(s) URL。
      *
-     * Normalize browser location.host or user-entered host. Ports stripped; exact
-     * lowercase match. Wildcards and invalid hosts rejected.
+     * Normalize browser location.host or user-entered host. Exact lowercase match.
+     * Non-default ports are kept (http 80 and https 443 omitted); an explicit port
+     * without a scheme is kept. Wildcards and invalid hosts rejected.
      */
     fun normalize(raw: String): String? {
         val trimmed = raw.trim().lowercase()
         if (trimmed.isEmpty()) return null
 
-        val withoutScheme = when {
-            trimmed.startsWith("https://") -> trimmed.removePrefix("https://")
-            trimmed.startsWith("http://") -> trimmed.removePrefix("http://")
+        val scheme = when {
+            trimmed.startsWith("https://") -> "https"
+            trimmed.startsWith("http://") -> "http"
+            else -> null
+        }
+        val withoutScheme = when (scheme) {
+            "https" -> trimmed.removePrefix("https://")
+            "http" -> trimmed.removePrefix("http://")
             else -> trimmed
         }
 
@@ -44,36 +51,53 @@ object HostMatcher {
 
         if (authority.isEmpty()) return null
 
-        val host = extractHost(authority) ?: return null
-        val cleaned = host.trim().trim('.')
+        val parsed = extractHostPort(authority) ?: return null
+        val cleaned = parsed.host.trim().trim('.')
         if (cleaned.isEmpty()) return null
         if (cleaned.any { it.isWhitespace() }) return null
         if (cleaned.contains('*') || cleaned.contains('?')) return null
         if (!isAllowedHost(cleaned)) return null
-        return cleaned
+
+        val port = parsed.port?.let { parsePort(it) ?: return null }
+        if (port == null || port == defaultPort(scheme)) return cleaned
+        return if (isIpv6(cleaned)) "[$cleaned]:$port" else "$cleaned:$port"
     }
 
-    private fun extractHost(authority: String): String? {
+    private data class HostPort(val host: String, val port: String?)
+
+    private fun extractHostPort(authority: String): HostPort? {
         if (authority.startsWith("[")) {
             val end = authority.indexOf(']')
             if (end <= 1) return null
             val host = authority.substring(1, end)
             val rest = authority.substring(end + 1)
-            if (rest.isNotEmpty() && !isPortSuffix(rest)) return null
-            return host
+            if (rest.isEmpty()) return HostPort(host, null)
+            if (!isPortSuffix(rest)) return null
+            return HostPort(host, rest.substring(1))
         }
 
         val colonCount = authority.count { it == ':' }
         if (colonCount > 1) {
-            return authority
+            return HostPort(authority, null)
         }
         if (colonCount == 1) {
             val host = authority.substringBefore(':')
             val port = authority.substringAfter(':')
             if (host.isEmpty() || port.isEmpty() || !port.all { it.isDigit() }) return null
-            return host
+            return HostPort(host, port)
         }
-        return authority
+        return HostPort(authority, null)
+    }
+
+    private fun parsePort(raw: String): Int? {
+        val port = raw.toIntOrNull() ?: return null
+        return port.takeIf { it in 1..65535 }
+    }
+
+    private fun defaultPort(scheme: String?): Int? = when (scheme) {
+        "http" -> 80
+        "https" -> 443
+        else -> null
     }
 
     private fun isPortSuffix(rest: String): Boolean {

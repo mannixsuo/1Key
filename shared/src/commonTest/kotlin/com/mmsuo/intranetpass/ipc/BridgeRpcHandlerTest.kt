@@ -131,7 +131,7 @@ class BridgeRpcHandlerTest {
             ),
         )
         assertEquals(BridgeProtocol.TYPE_CREDENTIAL_SAVED, added.type)
-        assertEquals("new.intranet.local", added.normalizedHost)
+        assertEquals("new.intranet.local:8443", added.normalizedHost)
         assertEquals("carol", added.credential?.username)
         assertEquals("new-secret", added.credential?.password)
         val newId = added.credential!!.id

@@ -94,7 +94,7 @@ gradlew.bat :desktopApp:run
 
 ## 点击后的行为
 
-1. 读取当前页（或 iframe）`hostname`（仅 `http` / `https`，端口已剥离）。
+1. 读取当前页（或 iframe）的站点（仅 `http` / `https`）。非默认端口会保留，例如 `10.0.0.8:8080`；http 的 80 与 https 的 443 省略。
 2. `getStatus`：桌面未运行或保险库锁定时给出中文下一步说明，不返回密钥。
 3. `lookupCredentials`：取回与该 host 精确匹配的用户名和密码。
 4. 框旁面板列出账号（用户名预览）；工具栏在仅一条时直接填入。
