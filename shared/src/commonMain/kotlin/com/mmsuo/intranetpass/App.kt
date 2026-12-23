@@ -39,6 +39,10 @@ fun App(
         Result.failure(IllegalStateException("当前入口未接入宿主注册"))
     },
     onQuit: () -> Unit = {},
+    launchAtLoginEnabled: Boolean = false,
+    onLaunchAtLoginChange: (Boolean) -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入登录启动"))
+    },
     shellMode: DesktopShellMode = DesktopShellMode.StatusCabin,
     onShellModeChange: (DesktopShellMode) -> Unit = {},
 ) {
@@ -69,6 +73,8 @@ fun App(
                 onRegisterNativeHost = onRegisterNativeHost,
                 onUnregisterNativeHost = onUnregisterNativeHost,
                 onQuit = onQuit,
+                launchAtLoginEnabled = launchAtLoginEnabled,
+                onLaunchAtLoginChange = onLaunchAtLoginChange,
                 shellMode = shellMode,
                 onShellModeChange = onShellModeChange,
             )

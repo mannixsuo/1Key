@@ -68,6 +68,8 @@ fun main(args: Array<String>) {
     if (!autoRegister.ok) {
         System.err.println("Native Messaging 自动注册失败：${autoRegister.message}")
     }
+    LaunchAtLogin.refreshIfEnabled()
+    val launchedAtLogin = LaunchAtLogin.launchedAtLogin(args)
 
     val loopbackBase = loopback.fold(
         onSuccess = { it.status() },
@@ -98,7 +100,8 @@ fun main(args: Array<String>) {
         application {
             val windowIcon = painterResource(Res.drawable._1key_icon)
             val trayIcon = painterResource(Res.drawable._1key_tray)
-            var windowVisible by remember { mutableStateOf(true) }
+            val hideToTray = isTraySupported
+            var windowVisible by remember { mutableStateOf(!(launchedAtLogin && hideToTray)) }
             var unlocked by remember { mutableStateOf(false) }
             var hostStatus by remember { mutableStateOf(initialHost) }
             var bridgeStatus by remember { mutableStateOf(composeBridge(initialHost)) }
@@ -107,7 +110,6 @@ fun main(args: Array<String>) {
                 mutableStateOf(!UiPrefs.isFirstRunChecklistDismissed())
             }
             var trayHideNotice by remember { mutableStateOf<String?>(null) }
-            val hideToTray = isTraySupported
             val windowState = rememberWindowState(
                 size = DpSize(CABIN_WINDOW_WIDTH, CABIN_WINDOW_HEIGHT),
             )
@@ -141,50 +143,26 @@ fun main(args: Array<String>) {
 
             if (hideToTray) {
                 val tooltip = trayTooltip()
-                if (WindowsAwtChineseFontConfig.isWindows()) {
-                    // Windows：Compose Tray 的 AWT PopupMenu 中文常变 □，改用 Swing 菜单。
-                    // AWT PopupMenu (Compose Tray) cannot reliably render Chinese on Windows.
-                    WindowsSwingTray(
-                        icon = trayIcon,
-                        tooltip = tooltip,
-                        onAction = ::showStatusCabin,
-                        menu = buildList {
-                            add(SwingTrayEntry.Item("打开状态舱", ::showStatusCabin))
-                            if (unlocked) {
-                                add(
-                                    SwingTrayEntry.Item("锁定保险库") {
-                                        session.lock()
-                                        unlocked = false
-                                        showStatusCabin()
-                                    },
-                                )
-                            }
-                            add(SwingTrayEntry.Separator)
-                            add(SwingTrayEntry.Item("退出", ::exitApplication))
-                        },
-                    )
-                } else {
-                    Tray(
-                        icon = trayIcon,
-                        tooltip = tooltip,
-                        onAction = ::showStatusCabin,
-                        menu = {
-                            Item(text = "打开状态舱", onClick = ::showStatusCabin)
-                            if (unlocked) {
-                                Item(
-                                    text = "锁定保险库",
-                                    onClick = {
-                                        session.lock()
-                                        unlocked = false
-                                        showStatusCabin()
-                                    },
-                                )
-                            }
-                            Separator()
-                            Item(text = "退出", onClick = ::exitApplication)
-                        },
-                    )
-                }
+                Tray(
+                    icon = trayIcon,
+                    tooltip = tooltip,
+                    onAction = ::showStatusCabin,
+                    menu = {
+                        Item(text = "ShowCabin", onClick = ::showStatusCabin)
+                        if (unlocked) {
+                            Item(
+                                text = "Lock",
+                                onClick = {
+                                    session.lock()
+                                    unlocked = false
+                                    showStatusCabin()
+                                },
+                            )
+                        }
+                        Separator()
+                        Item(text = "Exit", onClick = ::exitApplication)
+                    },
+                )
             }
 
             Window(
@@ -239,6 +217,8 @@ fun main(args: Array<String>) {
                         if (result.ok) Result.success(result.message) else Result.failure(IllegalStateException(result.message))
                     },
                     onQuit = ::exitApplication,
+                    launchAtLoginEnabled = LaunchAtLogin.isEnabled(),
+                    onLaunchAtLoginChange = { enabled -> LaunchAtLogin.setEnabled(enabled) },
                     shellMode = shellMode,
                     onShellModeChange = { mode -> shellMode = mode },
                 )

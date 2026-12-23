@@ -50,6 +50,10 @@ fun AppShell(
         Result.failure(IllegalStateException("当前入口未接入宿主注册"))
     },
     onQuit: () -> Unit = {},
+    launchAtLoginEnabled: Boolean = false,
+    onLaunchAtLoginChange: (Boolean) -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入登录启动"))
+    },
     shellMode: DesktopShellMode = DesktopShellMode.StatusCabin,
     onShellModeChange: (DesktopShellMode) -> Unit = {},
 ) {
@@ -76,6 +80,8 @@ fun AppShell(
             },
             onOpenSettings = { onShellModeChange(DesktopShellMode.FullSettings) },
             onQuit = onQuit,
+            launchAtLoginEnabled = launchAtLoginEnabled,
+            onLaunchAtLoginChange = onLaunchAtLoginChange,
         )
         return
     }

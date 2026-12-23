@@ -2,6 +2,7 @@ package com.mmsuo.intranetpass.ui.status
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +15,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,7 +42,13 @@ fun StatusCabinScreen(
     onLock: () -> Unit,
     onOpenSettings: () -> Unit,
     onQuit: () -> Unit,
+    launchAtLoginEnabled: Boolean = false,
+    onLaunchAtLoginChange: (Boolean) -> Result<String> = {
+        Result.failure(IllegalStateException("当前入口未接入登录启动"))
+    },
 ) {
+    var launchAtLogin by remember(launchAtLoginEnabled) { mutableStateOf(launchAtLoginEnabled) }
+    var launchAtLoginError by remember { mutableStateOf<String?>(null) }
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -96,6 +108,35 @@ fun StatusCabinScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("退出")
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("登录后自动启动")
+                    Switch(
+                        checked = launchAtLogin,
+                        onCheckedChange = { enabled ->
+                            onLaunchAtLoginChange(enabled)
+                                .onSuccess {
+                                    launchAtLogin = enabled
+                                    launchAtLoginError = null
+                                }
+                                .onFailure {
+                                    launchAtLoginError = it.message ?: "设置登录启动失败"
+                                }
+                        },
+                    )
+                }
+                Text(
+                    "启动后进入托盘，保险库保持锁定。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                )
+                if (launchAtLoginError != null) {
+                    Text(launchAtLoginError!!, color = MaterialTheme.colorScheme.error)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
